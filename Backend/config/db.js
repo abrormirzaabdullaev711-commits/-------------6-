@@ -59,7 +59,7 @@ async function connectDB(uriOverride) {
     return mongoose.connection;
   }
 
-  const devUri = mongoUri || "mongodb://127.0.0.1:27017/vibe";
+  const devUri = mongoUri || "mongodb://127.0.0.1:27017/playfulEdu";
 
   try {
     await mongoose.connect(devUri, {

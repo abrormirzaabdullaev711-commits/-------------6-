@@ -10,7 +10,7 @@ router.use(authenticate);
  * @swagger
  * /api/savedVideos:
  *   post:
- *     summary: Save a video or clip to the current user's library
+ *     summary: Save a video or clip to the user's library
  *     tags: [SavedVideos]
  *     security:
  *       - bearerAuth: []
@@ -20,19 +20,13 @@ router.use(authenticate);
  *         application/json:
  *           schema:
  *             type: object
- *             description: Provide either videoId or clipId (not both)
  *             properties:
  *               videoId: { type: string }
  *               clipId: { type: string }
+ *               notes: { type: string }
  *     responses:
  *       201:
  *         description: Saved successfully
- *       400:
- *         description: Validation error
- *       404:
- *         description: Video or clip not found
- *       409:
- *         description: Already saved
  */
 router.post("/", savedVideoController.saveVideo);
 
@@ -40,15 +34,13 @@ router.post("/", savedVideoController.saveVideo);
  * @swagger
  * /api/savedVideos:
  *   get:
- *     summary: List current user's saved videos and clips
+ *     summary: List current user's saved items
  *     tags: [SavedVideos]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: List of saved video/clip entries
- *       401:
- *         description: Unauthorized
+ *         description: Saved items list
  */
 router.get("/", savedVideoController.getSavedVideos);
 
@@ -56,7 +48,7 @@ router.get("/", savedVideoController.getSavedVideos);
  * @swagger
  * /api/savedVideos/{id}:
  *   delete:
- *     summary: Remove a saved video/clip entry by saved record ID, video ID, or clip ID
+ *     summary: Remove a saved item
  *     tags: [SavedVideos]
  *     security:
  *       - bearerAuth: []
@@ -67,11 +59,7 @@ router.get("/", savedVideoController.getSavedVideos);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: Saved video removed
- *       403:
- *         description: Forbidden
- *       404:
- *         description: Saved record not found
+ *         description: Removed
  */
 router.delete("/:id", savedVideoController.deleteSavedVideo);
 

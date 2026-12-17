@@ -1,5 +1,5 @@
-const AUTHOR_SELECT = "name username profileImage role";
-const USER_SUMMARY_SELECT = "name username email role profileImage isBanned";
+const AUTHOR_SELECT = "name username profileImage role xp chessRating chessStats badges";
+const USER_SUMMARY_SELECT = "name username email role profileImage xp streak chessRating chessStats badges isBanned";
 
 function sendSafeError(res, error) {
   if (error?.code === 11000) {

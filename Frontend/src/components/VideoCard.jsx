@@ -26,7 +26,7 @@ export default function VideoCard({ video, actionSlot = null, to = null }) {
 
   if (!video) return null;
 
-  const authorName = video.author?.username || 'EduClip Creator';
+  const authorName = video.author?.username || 'playfulEdu Creator';
   const showThumbnail = Boolean(video.thumbnail) && !imgError;
   const targetUrl = to || `/videos/${video._id}`;
 

@@ -28,34 +28,39 @@ const videoSchema = new mongoose.Schema(
     subject: {
       type: String,
       trim: true,
-      default: null,
+      default: "Computer Science",
     },
     category: {
       type: String,
       trim: true,
-      default: null,
+      default: "Education",
     },
-    author: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "Author is required"],
-      index: true,
+    level: {
+      type: String,
+      enum: ["Beginner", "Intermediate", "Advanced"],
+      default: "Beginner",
+    },
+    duration: {
+      type: Number,
+      default: null,
+      min: 1,
     },
     views: {
       type: Number,
       default: 0,
       min: 0,
     },
-    type: {
-      type: String,
-      enum: ["video", "reel"],
-      default: "video",
+    likes: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "User",
+      },
+    ],
+    author: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: [true, "Author is required"],
       index: true,
-    },
-    duration: {
-      type: Number,
-      default: null,
-      min: 1,
     },
   },
   {
@@ -65,6 +70,10 @@ const videoSchema = new mongoose.Schema(
     toObject: { virtuals: true },
   }
 );
+
+videoSchema.virtual("likesCount").get(function () {
+  return Array.isArray(this.likes) ? this.likes.length : 0;
+});
 
 videoSchema.index({ subject: 1 });
 videoSchema.index({ category: 1 });

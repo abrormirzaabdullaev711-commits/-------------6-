@@ -1,31 +1,17 @@
 const User = require("./user.model");
-const Clip = require("./clip.model");
 const Video = require("./video.model");
-const Post = require("./post.model");
-const Comment = require("./comment.model");
+const Clip = require("./clip.model");
 const SavedVideo = require("./savedVideo.model");
-const Follow = require("./follow.model");
-const Conversation = require("./conversation.model");
-const Message = require("./message.model");
+const Comment = require("./comment.model");
+const Quiz = require("./quiz.model");
 const Game = require("./game.model");
-const GameScore = require("./gameScore.model");
-const Notification = require("./notification.model");
-const Like = require("./like.model");
-const Report = require("./report.model");
 
 module.exports = {
   User,
-  Clip,
   Video,
-  Post,
-  Comment,
+  Clip,
   SavedVideo,
-  Follow,
-  Conversation,
-  Message,
+  Comment,
+  Quiz,
   Game,
-  GameScore,
-  Notification,
-  Like,
-  Report,
 };

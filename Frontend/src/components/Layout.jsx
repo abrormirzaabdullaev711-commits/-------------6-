@@ -36,14 +36,21 @@ export default function Layout() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="relative min-h-screen bg-slate-950 text-slate-100">
+      {/* Ambient Animated Background Orbs */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden">
+        <div className="anim-float absolute -left-24 top-24 h-72 w-72 rounded-full bg-cyan-600/10 blur-3xl" />
+        <div className="anim-float-reverse absolute -right-24 top-1/3 h-80 w-80 rounded-full bg-purple-600/10 blur-3xl" />
+        <div className="anim-float absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-indigo-600/10 blur-3xl" />
+      </div>
+
       <Navbar
         onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         searchQuery={searchQuery}
         onSearchSubmit={handleSearchSubmit}
       />
 
-      <div className="mx-auto flex max-w-7xl">
+      <div className="relative mx-auto flex max-w-7xl">
         <Sidebar
           isOpen={sidebarOpen}
           onClose={() => setSidebarOpen(false)}

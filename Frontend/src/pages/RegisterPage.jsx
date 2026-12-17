@@ -57,7 +57,7 @@ export default function RegisterPage() {
             <Sparkles className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-bold text-white">Create Your Account</h1>
-          <p className="mt-1 text-sm text-slate-400">Join EduClip to share and bookmark micro-lessons</p>
+          <p className="mt-1 text-sm text-slate-400">Join playfulEdu to learn, play Chess, and earn XP</p>
         </div>
 
         {error && (
@@ -94,7 +94,7 @@ export default function RegisterPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex@educlip.io"
+              placeholder="alex@playfuledu.io"
               className="w-full rounded-xl border border-slate-800 bg-slate-950 px-4 py-2.5 text-sm text-white placeholder-slate-500 transition focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
             />
           </div>

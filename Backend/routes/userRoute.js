@@ -6,28 +6,9 @@ const router = express.Router();
 
 /**
  * @swagger
- * /api/users/search:
- *   get:
- *     summary: Search users by name, username, bio, or address
- *     tags: [Users]
- *     parameters:
- *       - in: query
- *         name: query
- *         required: true
- *         schema: { type: string, minLength: 1, maxLength: 100 }
- *     responses:
- *       200:
- *         description: Matching users
- *       400:
- *         description: Missing or invalid search query
- */
-router.get("/search", userController.searchUsers);
-
-/**
- * @swagger
- * /api/users:
+ * /api/auth/register:
  *   post:
- *     summary: Create a new user
+ *     summary: Register a new PlayfulEdu account
  *     tags: [Users]
  *     requestBody:
  *       required: true
@@ -41,22 +22,85 @@ router.get("/search", userController.searchUsers);
  *               username: { type: string }
  *               email: { type: string, format: email }
  *               password: { type: string, minLength: 6 }
- *               phone: { type: string, nullable: true }
- *               address: { type: string, nullable: true }
- *               profileImage: { type: string, format: uri, nullable: true }
- *               bio: { type: string, nullable: true }
- *               role: { type: string, enum: [user, creator, student, instructor] }
+ *               role: { type: string, enum: [student, instructor, user, creator] }
+ *               bio: { type: string }
  *     responses:
  *       201:
- *         description: User created
- *       400:
- *         description: Validation error
- *       403:
- *         description: Admin role self-assignment forbidden
- *       409:
- *         description: Email or username already exists
+ *         description: Registration successful
  */
-router.post("/", userController.createUser);
+router.post("/register", userController.register);
+
+/**
+ * @swagger
+ * /api/auth/login:
+ *   post:
+ *     summary: Log in to PlayfulEdu
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email, password]
+ *             properties:
+ *               email: { type: string, example: sara@playfuledu.io }
+ *               password: { type: string, example: password123 }
+ *     responses:
+ *       200:
+ *         description: Login successful
+ */
+router.post("/login", userController.login);
+
+/**
+ * @swagger
+ * /api/auth/me:
+ *   get:
+ *     summary: Get currently authenticated PlayfulEdu user
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Current user profile
+ */
+router.get("/me", authenticate, userController.getMe);
+
+/**
+ * @swagger
+ * /api/users/leaderboard:
+ *   get:
+ *     summary: Get top PlayfulEdu learners by XP or Chess ELO rating
+ *     tags: [Users]
+ *     parameters:
+ *       - in: query
+ *         name: sort
+ *         schema: { type: string, enum: [xp, chess], default: xp }
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 20 }
+ *     responses:
+ *       200:
+ *         description: Leaderboard list
+ */
+router.get("/leaderboard", userController.getLeaderboard);
+
+/**
+ * @swagger
+ * /api/users/search:
+ *   get:
+ *     summary: Search PlayfulEdu users
+ *     tags: [Users]
+ *     parameters:
+ *       - in: query
+ *         name: query
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Matching users
+ */
+router.get("/search", userController.searchUsers);
 
 /**
  * @swagger
@@ -74,7 +118,7 @@ router.get("/", userController.getUsers);
  * @swagger
  * /api/users/{id}:
  *   get:
- *     summary: Get user profile and content counts by ID
+ *     summary: Get user profile and stats by ID
  *     tags: [Users]
  *     parameters:
  *       - in: path
@@ -83,11 +127,7 @@ router.get("/", userController.getUsers);
  *         schema: { type: string }
  *     responses:
  *       200:
- *         description: User details with counts
- *       400:
- *         description: Invalid user ID
- *       404:
- *         description: User not found
+ *         description: User profile
  */
 router.get("/:id", userController.getUserById);
 
@@ -95,7 +135,7 @@ router.get("/:id", userController.getUserById);
  * @swagger
  * /api/users/{id}:
  *   patch:
- *     summary: Update a user profile
+ *     summary: Update user profile
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -113,25 +153,12 @@ router.get("/:id", userController.getUserById);
  *             properties:
  *               name: { type: string }
  *               username: { type: string }
- *               email: { type: string, format: email }
- *               phone: { type: string, nullable: true }
- *               address: { type: string, nullable: true }
- *               password: { type: string, minLength: 6 }
- *               profileImage: { type: string, format: uri, nullable: true }
- *               bio: { type: string, nullable: true }
+ *               bio: { type: string }
+ *               profileImage: { type: string }
+ *               password: { type: string }
  *     responses:
  *       200:
  *         description: Updated user
- *       400:
- *         description: Validation error
- *       401:
- *         description: Unauthorized
- *       403:
- *         description: Forbidden
- *       404:
- *         description: User not found
- *       409:
- *         description: Email or username already in use
  */
 router.patch("/:id", authenticate, userController.updateUser);
 
@@ -139,7 +166,7 @@ router.patch("/:id", authenticate, userController.updateUser);
  * @swagger
  * /api/users/{id}:
  *   delete:
- *     summary: Delete a user account
+ *     summary: Delete user account
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -151,12 +178,6 @@ router.patch("/:id", authenticate, userController.updateUser);
  *     responses:
  *       200:
  *         description: User deleted
- *       401:
- *         description: Unauthorized
- *       403:
- *         description: Forbidden
- *       404:
- *         description: User not found
  */
 router.delete("/:id", authenticate, userController.deleteUser);
 

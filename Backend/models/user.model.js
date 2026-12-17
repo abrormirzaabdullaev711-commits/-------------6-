@@ -26,17 +26,6 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: [150, "Email cannot exceed 150 characters"],
     },
-    phone: {
-      type: String,
-      trim: true,
-      default: null,
-    },
-    address: {
-      type: String,
-      trim: true,
-      maxlength: [300, "Address cannot exceed 300 characters"],
-      default: "",
-    },
     password: {
       type: String,
       required: [true, "Password is required"],
@@ -57,8 +46,34 @@ const userSchema = new mongoose.Schema(
     role: {
       type: String,
       enum: ["user", "creator", "student", "instructor", "admin", "superadmin"],
-      default: "user",
+      default: "student",
     },
+    xp: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    streak: {
+      type: Number,
+      default: 1,
+      min: 0,
+    },
+    chessRating: {
+      type: Number,
+      default: 1200,
+      min: 100,
+    },
+    chessStats: {
+      wins: { type: Number, default: 0, min: 0 },
+      losses: { type: Number, default: 0, min: 0 },
+      draws: { type: Number, default: 0, min: 0 },
+    },
+    badges: [
+      {
+        type: String,
+        trim: true,
+      },
+    ],
     isBanned: {
       type: Boolean,
       default: false,
@@ -67,24 +82,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    followers: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    following: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    savedClips: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Clip",
-      },
-    ],
   },
   {
     timestamps: true,
@@ -106,7 +103,13 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+userSchema.virtual("level").get(function () {
+  return Math.floor((this.xp || 0) / 100) + 1;
+});
+
 userSchema.index({ name: "text", username: "text", bio: "text" });
+userSchema.index({ xp: -1 });
+userSchema.index({ chessRating: -1 });
 
 userSchema.pre("save", async function hashPasswordOnSave() {
   if (this.isModified("email") && this.email) {
@@ -120,7 +123,6 @@ userSchema.pre("save", async function hashPasswordOnSave() {
 userSchema.pre("findOneAndUpdate", async function hashPasswordOnUpdate() {
   const update = this.getUpdate();
   if (!update) return;
-
   const target = update.$set || update;
   if (target.email) {
     target.email = target.email.trim().toLowerCase();

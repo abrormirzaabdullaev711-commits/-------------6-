@@ -41,7 +41,7 @@ export default function LoginPage() {
   };
 
   const fillDemoAccount = () => {
-    setEmail('sara@educlip.io');
+    setEmail('sara@playfuledu.io');
     setPassword('password123');
     setError('');
   };
@@ -123,12 +123,12 @@ export default function LoginPage() {
             onClick={fillDemoAccount}
             className="w-full rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-xs font-semibold text-indigo-300 transition hover:bg-indigo-500/20 cursor-pointer"
           >
-            Use Seeded Demo Student (sara@educlip.io)
+            Use Seeded Demo Student (sara@playfuledu.io)
           </button>
         </div>
 
         <p className="mt-6 text-center text-sm text-slate-400">
-          New to EduClip?{' '}
+          New to playfulEdu?{' '}
           <Link to="/register" className="font-semibold text-blue-400 hover:text-blue-300">
             Create an account
           </Link>

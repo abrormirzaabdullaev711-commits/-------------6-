@@ -5,7 +5,7 @@ function getJwtSecret() {
   if (!secret && process.env.NODE_ENV === "production") {
     throw new Error("JWT_SECRET environment variable must be set in production.");
   }
-  return secret || "vibe_dev_jwt_secret_change_in_production";
+  return secret || "playfuledu_dev_jwt_secret_change_in_production";
 }
 
 function getJwtExpiresIn() {

@@ -6,18 +6,13 @@ const commentSchema = new mongoose.Schema(
       type: String,
       required: [true, "Comment text is required"],
       trim: true,
+      minlength: [1, "Comment cannot be empty"],
       maxlength: [2000, "Comment cannot exceed 2000 characters"],
     },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Comment author is required"],
-      index: true,
-    },
-    clip: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Clip",
-      default: null,
+      required: [true, "User is required"],
       index: true,
     },
     video: {
@@ -26,11 +21,23 @@ const commentSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
-    post: {
+    clip: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "Post",
+      ref: "Clip",
       default: null,
       index: true,
+    },
+    game: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Game",
+      default: null,
+      index: true,
+    },
+    rating: {
+      type: Number,
+      min: 1,
+      max: 5,
+      default: null,
     },
   },
   {

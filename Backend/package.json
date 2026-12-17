@@ -1,7 +1,7 @@
 {
-  "name": "vibe-backend",
+  "name": "playfuledu-backend",
   "version": "1.0.0",
-  "description": "Vibe social media platform backend built with Express, MongoDB, Mongoose, Joi, and Socket.IO",
+  "description": "playfulEdu interactive learning, videos, clips, quizzes, and chess/brain games backend",
   "license": "ISC",
   "author": "Abrorbek",
   "type": "commonjs",
@@ -10,7 +10,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node utils/seed.js",
-    "test": "node --test tests/vibe.test.js"
+    "test": "node --test tests/playfuledu.test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -20,7 +20,6 @@
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.0.0",
-    "socket.io": "^4.8.3",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"
   },

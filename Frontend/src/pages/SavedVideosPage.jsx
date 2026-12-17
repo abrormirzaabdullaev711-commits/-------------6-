@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bookmark, Trash2 } from 'lucide-react';
 import { extractErrorMessage } from '../api/client';
-import { savedApi } from '../api/educlipApi';
+import { savedApi } from '../api/playfuleduApi';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
 import LoadingSkeleton from '../components/LoadingSkeleton';

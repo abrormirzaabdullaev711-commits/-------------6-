@@ -74,7 +74,7 @@ export default function UploadForm({ onSubmit, loading = false, serverError = ''
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
             <div>
               <p className="text-sm font-semibold text-emerald-200">Lesson published successfully!</p>
-              <p className="text-xs text-emerald-300/80">"{createdVideo.title}" is now live on EduClip.</p>
+              <p className="text-xs text-emerald-300/80">"{createdVideo.title}" is now live on playfulEdu.</p>
             </div>
           </div>
           <Link

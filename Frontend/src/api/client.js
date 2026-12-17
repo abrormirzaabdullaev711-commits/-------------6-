@@ -3,8 +3,8 @@ import axios from 'axios';
 const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3333';
 const API_BASE_URL = RAW_API_URL.replace(/\/+$/, '').replace(/\/api$/i, '');
 
-export const TOKEN_STORAGE_KEY = 'educlip_token';
-export const USER_STORAGE_KEY = 'educlip_user';
+export const TOKEN_STORAGE_KEY = 'playfuledu_token';
+export const USER_STORAGE_KEY = 'playfuledu_user';
 
 const apiClient = axios.create({
   baseURL: `${API_BASE_URL}/api`,
@@ -34,7 +34,7 @@ apiClient.interceptors.response.use(
       if (!isAuthEndpoint) {
         localStorage.removeItem(TOKEN_STORAGE_KEY);
         localStorage.removeItem(USER_STORAGE_KEY);
-        window.dispatchEvent(new Event('educlip:unauthorized'));
+        window.dispatchEvent(new Event('playfuledu:unauthorized'));
       }
     }
     return Promise.reject(error);
@@ -49,7 +49,7 @@ export function extractErrorMessage(error, fallback = 'Something went wrong. Ple
     return error.response.data.errors.join(', ');
   }
   if (error?.message === 'Network Error') {
-    return `Cannot reach the EduClip server at ${API_BASE_URL}. Make sure the backend is running.`;
+    return `Cannot reach the playfulEdu server at ${API_BASE_URL}. Make sure the backend is running.`;
   }
   return error?.message || fallback;
 }

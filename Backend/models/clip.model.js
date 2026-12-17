@@ -31,12 +31,6 @@ const clipSchema = new mongoose.Schema(
         ref: "User",
       },
     ],
-    comments: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "Comment",
-      },
-    ],
     saves: [
       {
         type: mongoose.Schema.Types.ObjectId,
@@ -61,7 +55,7 @@ const clipSchema = new mongoose.Schema(
     category: {
       type: String,
       trim: true,
-      default: "Entertainment",
+      default: "Education",
     },
     tags: [
       {
@@ -80,10 +74,6 @@ const clipSchema = new mongoose.Schema(
 
 clipSchema.virtual("likesCount").get(function () {
   return Array.isArray(this.likes) ? this.likes.length : 0;
-});
-
-clipSchema.virtual("commentsCount").get(function () {
-  return Array.isArray(this.comments) ? this.comments.length : 0;
 });
 
 clipSchema.virtual("savesCount").get(function () {

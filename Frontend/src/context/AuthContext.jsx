@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/client';
-import { authApi } from '../api/educlipApi';
+import { authApi } from '../api/playfuleduApi';
 
 const AuthContext = createContext(null);
 
@@ -25,6 +25,12 @@ export function AuthProvider({ children }) {
     setUser(nextUser);
   }, []);
 
+  const updateUser = useCallback((nextUser) => {
+    if (!nextUser) return;
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+    setUser(nextUser);
+  }, []);
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
@@ -34,8 +40,8 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleUnauthorized = () => logout();
-    window.addEventListener('educlip:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('educlip:unauthorized', handleUnauthorized);
+    window.addEventListener('playfuledu:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('playfuledu:unauthorized', handleUnauthorized);
   }, [logout]);
 
   useEffect(() => {
@@ -90,8 +96,9 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
+      updateUser,
     }),
-    [user, token, initializing, login, register, logout]
+    [user, token, initializing, login, register, logout, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Clapperboard, Loader2, PlusCircle, X } from 'lucide-react';
 import { extractErrorMessage } from '../api/client';
-import { clipsApi, followApi } from '../api/educlipApi';
+import { clipsApi } from '../api/playfuleduApi';
 import ClipCard from '../components/ClipCard';
 import EmptyState from '../components/EmptyState';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
 
-const CLIP_CATEGORIES = ['All', 'Entertainment', 'Tech', 'Science', 'Education', 'Lifestyle', 'Travel'];
+const CLIP_CATEGORIES = ['All', 'Chess', 'Tech', 'Science', 'Education', 'Entertainment'];
 
 export default function ClipsPage() {
-  const { user, isAuthenticated } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [clips, setClips] = useState([]);
   const [page, setPage] = useState(1);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -20,14 +20,12 @@ export default function ClipsPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const [followingIds, setFollowingIds] = useState(new Set());
-
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadForm, setUploadForm] = useState({
     videoUrl: '',
     caption: '',
     thumbnail: '',
-    category: 'Entertainment',
+    category: 'Education',
   });
   const [uploadBusy, setUploadBusy] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -36,11 +34,8 @@ export default function ClipsPage() {
 
   const loadClips = useCallback(
     async (pageNum = 1, append = false) => {
-      if (append) {
-        setLoadingMore(true);
-      } else {
-        setLoading(true);
-      }
+      if (append) setLoadingMore(true);
+      else setLoading(true);
       setError('');
 
       try {
@@ -66,28 +61,12 @@ export default function ClipsPage() {
   }, [loadClips]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?._id) {
-      setFollowingIds(new Set());
-      return;
-    }
-    followApi
-      .getFollowing(user._id)
-      .then((list) => {
-        setFollowingIds(new Set(list.map((u) => u._id)));
-      })
-      .catch(() => {});
-  }, [isAuthenticated, user?._id]);
-
-  // Infinite scroll sentinel
-  useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel || !hasNextPage || loading || loadingMore) return undefined;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          loadClips(page + 1, true);
-        }
+        if (entry.isIntersecting) loadClips(page + 1, true);
       },
       { threshold: 0.2 }
     );
@@ -110,15 +89,6 @@ export default function ClipsPage() {
     setClips((prev) => prev.filter((c) => c._id !== clipId));
   }, []);
 
-  const handleFollowChange = useCallback((ownerId, isNowFollowing) => {
-    setFollowingIds((prev) => {
-      const next = new Set(prev);
-      if (isNowFollowing) next.add(ownerId);
-      else next.delete(ownerId);
-      return next;
-    });
-  }, []);
-
   const handleCreateClip = async (e) => {
     e.preventDefault();
     setUploadError('');
@@ -136,9 +106,9 @@ export default function ClipsPage() {
         category: uploadForm.category,
       });
       setClips((prev) => [created, ...prev]);
-      setUploadForm({ videoUrl: '', caption: '', thumbnail: '', category: 'Entertainment' });
+      setUploadForm({ videoUrl: '', caption: '', thumbnail: '', category: 'Education' });
       setUploadOpen(false);
-      setNotice('Clip published!');
+      setNotice('Clip published! +15 XP earned.');
     } catch (err) {
       setUploadError(extractErrorMessage(err, 'Failed to upload clip.'));
     } finally {
@@ -148,15 +118,15 @@ export default function ClipsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="anim-slide-up flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600/25 to-purple-600/25 text-indigo-300 ring-1 ring-indigo-500/40">
+          <div className="anim-pulse-glow flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-600/25 to-purple-600/25 text-cyan-300 ring-1 ring-cyan-500/40">
             <Clapperboard className="h-5 w-5" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-white">Clips</h1>
+            <h1 className="text-2xl font-black text-white">playfulEdu Clips</h1>
             <p className="text-sm text-slate-400">
-              Scroll vertical short videos — plays automatically when visible.
+              Vertical micro-lessons & quick chess traps — auto-plays on scroll.
             </p>
           </div>
         </div>
@@ -165,7 +135,7 @@ export default function ClipsPage() {
           <button
             type="button"
             onClick={() => setUploadOpen((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition hover:from-blue-500 hover:to-purple-500 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-md cursor-pointer"
           >
             <PlusCircle className="h-4 w-4" />
             Post Clip
@@ -173,7 +143,6 @@ export default function ClipsPage() {
         )}
       </div>
 
-      {/* Category Pills */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {CLIP_CATEGORIES.map((cat) => (
           <button
@@ -182,7 +151,7 @@ export default function ClipsPage() {
             onClick={() => setCategory(cat)}
             className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
               category === cat
-                ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-md shadow-indigo-500/20'
+                ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white shadow-md'
                 : 'border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white'
             }`}
           >
@@ -192,19 +161,18 @@ export default function ClipsPage() {
       </div>
 
       {notice && (
-        <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/40 px-4 py-2.5 text-xs font-medium text-indigo-200">
+        <div className="anim-pop-in rounded-xl border border-cyan-500/35 bg-cyan-950/40 px-4 py-2.5 text-xs font-medium text-cyan-200">
           {notice}
         </div>
       )}
 
-      {/* Create Clip Panel */}
       {uploadOpen && (
         <form
           onSubmit={handleCreateClip}
-          className="mx-auto max-w-md space-y-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-5"
+          className="anim-pop-in mx-auto max-w-md space-y-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-5"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-white">New Vertical Clip</h2>
+            <h2 className="text-sm font-bold text-white">New Study Clip</h2>
             <button
               type="button"
               onClick={() => setUploadOpen(false)}
@@ -219,11 +187,11 @@ export default function ClipsPage() {
             </p>
           )}
           <input
-            type="url"
-            placeholder="Video MP4 URL (https://...)"
+            type="text"
+            placeholder="Video MP4 URL or string"
             value={uploadForm.videoUrl}
             onChange={(e) => setUploadForm((p) => ({ ...p, videoUrl: e.target.value }))}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
             required
           />
           <input
@@ -231,20 +199,20 @@ export default function ClipsPage() {
             placeholder="Caption..."
             value={uploadForm.caption}
             onChange={(e) => setUploadForm((p) => ({ ...p, caption: e.target.value }))}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
             required
           />
           <input
-            type="url"
+            type="text"
             placeholder="Thumbnail URL (optional)"
             value={uploadForm.thumbnail}
             onChange={(e) => setUploadForm((p) => ({ ...p, thumbnail: e.target.value }))}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
           />
           <select
             value={uploadForm.category}
             onChange={(e) => setUploadForm((p) => ({ ...p, category: e.target.value }))}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none"
           >
             {CLIP_CATEGORIES.filter((c) => c !== 'All').map((c) => (
               <option key={c} value={c}>
@@ -255,14 +223,13 @@ export default function ClipsPage() {
           <button
             type="submit"
             disabled={uploadBusy}
-            className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 py-2.5 text-sm font-semibold text-white disabled:opacity-50 cursor-pointer"
+            className="w-full rounded-xl bg-gradient-to-r from-cyan-600 to-indigo-600 py-2.5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer"
           >
             {uploadBusy ? 'Publishing...' : 'Publish Clip'}
           </button>
         </form>
       )}
 
-      {/* Feed States */}
       {loading ? (
         <div className="mx-auto aspect-[9/16] max-w-[420px] animate-pulse rounded-3xl border border-slate-800 bg-slate-900/70" />
       ) : error ? (
@@ -281,8 +248,6 @@ export default function ClipsPage() {
             <ClipCard
               key={clip._id}
               clip={clip}
-              isFollowingOwner={Boolean(clip.owner?._id && followingIds.has(clip.owner._id))}
-              onFollowChange={handleFollowChange}
               onUpdateClip={handleUpdateClip}
               onDeleteClip={handleDeleteClip}
               onNotice={setNotice}
@@ -295,7 +260,7 @@ export default function ClipsPage() {
                 type="button"
                 disabled={loadingMore}
                 onClick={() => loadClips(page + 1, true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-200 hover:border-indigo-500/50 cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2 text-xs font-semibold text-slate-200 cursor-pointer"
               >
                 {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
                 {loadingMore ? 'Loading more clips...' : 'Load More Clips'}

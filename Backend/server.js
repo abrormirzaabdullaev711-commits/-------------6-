@@ -2,35 +2,23 @@ const path = require("path");
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
-const { Server } = require("socket.io");
 const swaggerUi = require("swagger-ui-express");
 require("dotenv").config({
   path: path.join(__dirname, ".env"),
 });
 
-const { connectDB, disconnectDB, getConnectionStatus, isUsingInMemoryDB } = require("./config/db");
-const { Conversation } = require("./models");
-const { verifyToken } = require("./utils/jwt");
+const { connectDB, disconnectDB, getConnectionStatus } = require("./config/db");
 const { seedDatabase } = require("./utils/seed");
 const swaggerSpec = require("./swagger/swagger");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
-const authRoutes = require("./routes/authRoute");
 const userRoutes = require("./routes/userRoute");
-const clipRoutes = require("./routes/clipRoute");
 const videoRoutes = require("./routes/videoRoute");
-const reelRoutes = require("./routes/reelRoute");
-const postRoutes = require("./routes/postRoute");
-const commentRoutes = require("./routes/commentRoute");
-const likeRoutes = require("./routes/likeRoute");
+const clipRoutes = require("./routes/clipRoute");
 const savedVideoRoutes = require("./routes/savedVideoRoute");
-const followRoutes = require("./routes/followRoute");
-const conversationRoutes = require("./routes/conversationRoute");
-const messageRoutes = require("./routes/messageRoute");
+const commentRoutes = require("./routes/commentRoute");
+const quizRoutes = require("./routes/quizRoute");
 const gameRoutes = require("./routes/gameRoute");
-const notificationRoutes = require("./routes/notificationRoute");
-const reportRoutes = require("./routes/reportRoute");
-const adminRoutes = require("./routes/adminRoute");
 
 const app = express();
 const server = http.createServer(app);
@@ -54,82 +42,6 @@ const corsOrigin = (origin, callback) => {
   return callback(new Error("Not allowed by CORS"));
 };
 
-const io = new Server(server, {
-  cors: {
-    origin: corsOrigin,
-    credentials: true,
-  },
-});
-
-app.set("io", io);
-
-// Socket.IO authentication & conversation room guard
-io.use((socket, next) => {
-  try {
-    const token =
-      socket.handshake.auth?.token ||
-      socket.handshake.headers?.authorization?.replace(/^Bearer\s+/i, "");
-
-    if (!token) {
-      return next(new Error("Authentication token required"));
-    }
-
-    const decoded = verifyToken(token);
-    socket.userId = decoded.id;
-    return next();
-  } catch {
-    return next(new Error("Invalid authentication token"));
-  }
-});
-
-io.on("connection", (socket) => {
-  socket.join(`user:${socket.userId}`);
-
-  socket.on("join_conversation", async (conversationId) => {
-    try {
-      if (typeof conversationId !== "string" || !/^[0-9a-fA-F]{24}$/.test(conversationId)) {
-        return;
-      }
-
-      const conversation = await Conversation.findOne({
-        _id: conversationId,
-        participants: socket.userId,
-      }).select("_id");
-
-      if (conversation) {
-        socket.join(`conversation:${conversationId}`);
-      }
-    } catch {
-      // Ignore invalid join attempts
-    }
-  });
-
-  socket.on("leave_conversation", (conversationId) => {
-    if (typeof conversationId === "string" && /^[0-9a-fA-F]{24}$/.test(conversationId)) {
-      socket.leave(`conversation:${conversationId}`);
-    }
-  });
-
-  socket.on("typing", (conversationId) => {
-    if (typeof conversationId === "string" && /^[0-9a-fA-F]{24}$/.test(conversationId)) {
-      socket.to(`conversation:${conversationId}`).emit("typing", {
-        conversationId,
-        userId: socket.userId,
-      });
-    }
-  });
-
-  socket.on("stop_typing", (conversationId) => {
-    if (typeof conversationId === "string" && /^[0-9a-fA-F]{24}$/.test(conversationId)) {
-      socket.to(`conversation:${conversationId}`).emit("stop_typing", {
-        conversationId,
-        userId: socket.userId,
-      });
-    }
-  });
-});
-
-// Middleware
 app.use(
   cors({
     origin: corsOrigin,
@@ -138,7 +50,6 @@ app.use(
 );
 app.use(express.json({ limit: "1mb" }));
 
-// Swagger documentation
 app.get("/api-docs.json", (req, res) => {
   res.json(swaggerSpec);
 });
@@ -147,7 +58,7 @@ app.use(
   swaggerUi.serve,
   swaggerUi.setup(swaggerSpec, {
     explorer: true,
-    customSiteTitle: "EduClip / Vibe API Docs",
+    customSiteTitle: "playfulEdu API Docs",
   })
 );
 
@@ -155,16 +66,16 @@ app.use(
  * @swagger
  * /:
  *   get:
- *     summary: Root API info
+ *     summary: playfulEdu API root metadata
  *     tags: [Health]
  *     responses:
  *       200:
- *         description: Backend service metadata and documentation links
+ *         description: Backend metadata
  */
-// Health check
 app.get("/", (req, res) => {
   res.json({
-    message: "Vibe Social Media Backend API is running (MongoDB + Mongoose)",
+    name: "playfulEdu",
+    message: "playfulEdu Backend API is running (7 models, 7 controllers, 7 routes, 7 validations)",
     health: "/api/health",
     docs: "/api-docs",
   });
@@ -174,56 +85,43 @@ app.get("/", (req, res) => {
  * @swagger
  * /api/health:
  *   get:
- *     summary: Check API and MongoDB health status
+ *     summary: Check playfulEdu API and MongoDB health status
  *     tags: [Health]
  *     responses:
  *       200:
- *         description: Service and database are healthy
+ *         description: Healthy
  *       503:
- *         description: Service is degraded (database disconnected)
+ *         description: Degraded
  */
 app.get("/api/health", (req, res) => {
   const dbStatus = getConnectionStatus();
   const isHealthy = dbStatus === "connected";
   return res.status(isHealthy ? 200 : 503).json({
     status: isHealthy ? "ok" : "degraded",
-    service: "vibe-backend",
+    service: "playfulEdu",
     database: dbStatus,
     timestamp: new Date().toISOString(),
   });
 });
 
-// Register API routes
-app.use("/api/auth", authRoutes);
+// 7 PlayfulEdu API Routes
+app.use("/api/auth", userRoutes);
 app.use("/api/users", userRoutes);
-app.use("/api/clips", clipRoutes);
 app.use("/api/videos", videoRoutes);
-app.use("/api/reels", reelRoutes);
-app.use("/api/posts", postRoutes);
-app.use("/api/comments", commentRoutes);
-app.use("/api/likes", likeRoutes);
+app.use("/api/clips", clipRoutes);
 app.use("/api/savedVideos", savedVideoRoutes);
 app.use("/api/saved", savedVideoRoutes);
-app.use("/api", followRoutes);
-app.use("/api/conversations", conversationRoutes);
-app.use("/api/messages", messageRoutes);
+app.use("/api/comments", commentRoutes);
+app.use("/api/quizzes", quizRoutes);
 app.use("/api/games", gameRoutes);
-app.use("/api/notifications", notificationRoutes);
-app.use("/api/reports", reportRoutes);
-app.use("/api/admin", adminRoutes);
 
-// 404 and centralized error handling
 app.use(notFound);
 app.use(errorHandler);
 
 const startServer = async () => {
   await connectDB();
 
-  if (
-    process.env.SEED_ON_STARTUP === "true" ||
-    (process.env.NODE_ENV !== "production" && process.env.USE_IN_MEMORY_DB === "true") ||
-    (process.env.NODE_ENV !== "test" && process.env.NODE_ENV !== "production" && isUsingInMemoryDB())
-  ) {
+  if (process.env.NODE_ENV !== "test") {
     await seedDatabase({ onlyIfEmpty: true });
   }
 
@@ -234,7 +132,7 @@ const startServer = async () => {
     };
     const onListening = () => {
       server.off("error", onError);
-      console.log(`Vibe server running on http://localhost:${PORT}`);
+      console.log(`playfulEdu server running on http://localhost:${PORT}`);
       resolve(server);
     };
     server.once("error", onError);
@@ -245,9 +143,9 @@ const startServer = async () => {
 
 if (require.main === module) {
   startServer().catch((err) => {
-    console.error("Failed to start Vibe server:", err.message);
+    console.error("Failed to start playfulEdu server:", err.message);
     process.exit(1);
   });
 }
 
-module.exports = { app, server, io, startServer, disconnectDB };
+module.exports = { app, server, startServer, disconnectDB };
