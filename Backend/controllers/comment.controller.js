@@ -1,10 +1,11 @@
 const { Comment, Video, Clip, Game, User } = require("../models");
 const {
   validateCommentCreate,
+  validateCommentUpdate,
   validateCommentQuery,
 } = require("../validation/commentValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { AUTHOR_SELECT, sendSafeError } = require("../utils/controllerHelpers");
+const { AUTHOR_SELECT, sendSafeError, escapeRegex } = require("../utils/controllerHelpers");
 
 exports.getComments = async (req, res) => {
   const { error, value } = validateCommentQuery(req.query);
@@ -17,12 +18,33 @@ exports.getComments = async (req, res) => {
     if (value.videoId) filter.video = value.videoId;
     if (value.clipId) filter.clip = value.clipId;
     if (value.gameId) filter.game = value.gameId;
+    const searchTerm = (value.search || value.query || "").trim();
+    if (searchTerm) {
+      filter.text = new RegExp(escapeRegex(searchTerm), "i");
+    }
 
     const comments = await Comment.find(filter)
       .populate("user", AUTHOR_SELECT)
       .sort({ createdAt: -1 });
 
     return res.status(200).json({ comments });
+  } catch (err) {
+    return sendSafeError(res, err);
+  }
+};
+
+exports.getCommentById = async (req, res) => {
+  const { error } = validateIdParam(req.params);
+  if (error) {
+    return res.status(400).json({ message: error.details[0].message });
+  }
+
+  try {
+    const comment = await Comment.findById(req.params.id).populate("user", AUTHOR_SELECT);
+    if (!comment) {
+      return res.status(404).json({ message: "Comment not found." });
+    }
+    return res.status(200).json({ comment });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -60,6 +82,38 @@ exports.createComment = async (req, res) => {
 
     const populated = await Comment.findById(comment._id).populate("user", AUTHOR_SELECT);
     return res.status(201).json({ comment: populated });
+  } catch (err) {
+    return sendSafeError(res, err);
+  }
+};
+
+exports.updateComment = async (req, res) => {
+  const { error: paramError } = validateIdParam(req.params);
+  if (paramError) {
+    return res.status(400).json({ message: paramError.details[0].message });
+  }
+  const { error } = validateCommentUpdate(req.body);
+  if (error) {
+    return res.status(400).json({ message: error.details[0].message });
+  }
+
+  try {
+    const comment = await Comment.findById(req.params.id);
+    if (!comment) {
+      return res.status(404).json({ message: "Comment not found." });
+    }
+
+    const isMod = req.user.role === "admin" || req.user.role === "superadmin";
+    if (comment.user.toString() !== req.user._id.toString() && !isMod) {
+      return res.status(403).json({ message: "Only the author can update this comment." });
+    }
+
+    if (req.body.text !== undefined) comment.text = req.body.text.trim();
+    if (req.body.rating !== undefined) comment.rating = req.body.rating;
+    await comment.save();
+    await comment.populate("user", AUTHOR_SELECT);
+
+    return res.status(200).json({ comment });
   } catch (err) {
     return sendSafeError(res, err);
   }

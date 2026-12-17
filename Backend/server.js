@@ -59,6 +59,9 @@ app.use(
   swaggerUi.setup(swaggerSpec, {
     explorer: true,
     customSiteTitle: "playfulEdu API Docs",
+    swaggerOptions: {
+      defaultModelsExpandDepth: -1,
+    },
   })
 );
 

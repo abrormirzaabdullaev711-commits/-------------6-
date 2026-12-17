@@ -25,6 +25,7 @@ const updateVideoSchema = Joi.object({
 
 const videoQuerySchema = Joi.object({
   search: Joi.string().trim().max(200).allow(""),
+  query: Joi.string().trim().max(200).allow(""),
   subject: Joi.string().trim().max(100).allow(""),
   category: Joi.string().trim().max(100).allow(""),
   level: Joi.string().valid("Beginner", "Intermediate", "Advanced", "All").allow(""),

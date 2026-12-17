@@ -28,12 +28,46 @@ router.get("/", commentController.getComments);
 
 /**
  * @swagger
+ * /api/comments/search:
+ *   get:
+ *     summary: Search comments
+ *     tags: [Comments]
+ *     parameters:
+ *       - in: query
+ *         name: query
+ *         schema: { type: string }
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Matching comments
+ */
+router.get("/search", commentController.getComments);
+
+/**
+ * @swagger
+ * /api/comments/{id}:
+ *   get:
+ *     summary: Get a comment by ID
+ *     tags: [Comments]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Comment details
+ */
+router.get("/:id", commentController.getCommentById);
+
+/**
+ * @swagger
  * /api/comments:
  *   post:
  *     summary: Add a comment on a video, clip, or game
  *     tags: [Comments]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -56,11 +90,35 @@ router.post("/", authenticate, commentController.createComment);
 /**
  * @swagger
  * /api/comments/{id}:
+ *   put:
+ *     summary: Update a comment
+ *     tags: [Comments]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               text: { type: string }
+ *               rating: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Comment updated
+ */
+router.put("/:id", authenticate, commentController.updateComment);
+
+/**
+ * @swagger
+ * /api/comments/{id}:
  *   delete:
  *     summary: Delete a comment
  *     tags: [Comments]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id

@@ -26,57 +26,6 @@ const options = {
       { name: "Quizzes", description: "Interactive quizzes with XP rewards" },
       { name: "Games", description: "Chess arena, brain games, and score leaderboards" },
     ],
-    components: {
-      securitySchemes: {
-        bearerAuth: {
-          type: "http",
-          scheme: "bearer",
-          bearerFormat: "JWT",
-        },
-      },
-      schemas: {
-        User: {
-          type: "object",
-          properties: {
-            _id: { type: "string" },
-            name: { type: "string" },
-            username: { type: "string" },
-            email: { type: "string" },
-            role: { type: "string" },
-            xp: { type: "integer" },
-            level: { type: "integer" },
-            chessRating: { type: "integer" },
-            badges: { type: "array", items: { type: "string" } },
-          },
-        },
-        Video: {
-          type: "object",
-          properties: {
-            _id: { type: "string" },
-            title: { type: "string" },
-            description: { type: "string" },
-            videoUrl: { type: "string" },
-            thumbnail: { type: "string" },
-            subject: { type: "string" },
-            level: { type: "string" },
-            views: { type: "integer" },
-            likesCount: { type: "integer" },
-          },
-        },
-        Clip: {
-          type: "object",
-          properties: {
-            _id: { type: "string" },
-            caption: { type: "string" },
-            videoUrl: { type: "string" },
-            thumbnail: { type: "string" },
-            category: { type: "string" },
-            views: { type: "integer" },
-            likesCount: { type: "integer" },
-          },
-        },
-      },
-    },
   },
   apis: [
     path.join(__dirname, "..", "server.js").replace(/\\/g, "/"),

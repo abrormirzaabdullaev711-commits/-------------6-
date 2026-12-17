@@ -1,6 +1,7 @@
 const { Quiz, User } = require("../models");
 const {
   validateQuizCreate,
+  validateQuizUpdate,
   validateQuizSubmit,
   validateQuizQuery,
 } = require("../validation/quizValidation");
@@ -44,8 +45,9 @@ exports.getQuizzes = async (req, res) => {
 
   try {
     const filter = {};
-    if (value.search && value.search.trim()) {
-      const regex = new RegExp(escapeRegex(value.search.trim()), "i");
+    const searchTerm = (value.search || value.query || "").trim();
+    if (searchTerm) {
+      const regex = new RegExp(escapeRegex(searchTerm), "i");
       filter.$or = [{ title: regex }, { description: regex }, { subject: regex }];
     }
     if (value.subject && value.subject.trim() && value.subject.toLowerCase() !== "all") {
@@ -139,6 +141,37 @@ exports.submitQuiz = async (req, res) => {
       review,
       user: updatedUser ? updatedUser.toJSON() : null,
     });
+  } catch (err) {
+    return sendSafeError(res, err);
+  }
+};
+
+exports.updateQuiz = async (req, res) => {
+  const { error: paramError } = validateIdParam(req.params);
+  if (paramError) {
+    return res.status(400).json({ message: paramError.details[0].message });
+  }
+  const { error } = validateQuizUpdate(req.body);
+  if (error) {
+    return res.status(400).json({ message: error.details[0].message });
+  }
+
+  try {
+    const quiz = await Quiz.findById(req.params.id);
+    if (!quiz) {
+      return res.status(404).json({ message: "Quiz not found." });
+    }
+
+    const isMod = req.user.role === "admin" || req.user.role === "superadmin";
+    if (quiz.author.toString() !== req.user._id.toString() && !isMod) {
+      return res.status(403).json({ message: "Only the quiz author can update this quiz." });
+    }
+
+    quiz.set(req.body);
+    await quiz.save();
+    await quiz.populate("author", AUTHOR_SELECT);
+
+    return res.status(200).json({ quiz });
   } catch (err) {
     return sendSafeError(res, err);
   }

@@ -55,11 +55,12 @@ exports.getClips = async (req, res) => {
   }
 
   try {
-    const { search, category, owner, sort, page, limit } = value;
+    const { search, query, category, owner, sort, page, limit } = value;
     const filter = {};
+    const searchTerm = (search || query || "").trim();
 
-    if (search && search.trim()) {
-      const regex = new RegExp(escapeRegex(search.trim()), "i");
+    if (searchTerm) {
+      const regex = new RegExp(escapeRegex(searchTerm), "i");
       filter.$or = [{ caption: regex }, { category: regex }, { tags: regex }];
     }
     if (category && category.trim() && category.toLowerCase() !== "all") {

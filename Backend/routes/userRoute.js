@@ -58,8 +58,6 @@ router.post("/login", userController.login);
  *   get:
  *     summary: Get currently authenticated PlayfulEdu user
  *     tags: [Users]
- *     security:
- *       - bearerAuth: []
  *     responses:
  *       200:
  *         description: Current user profile
@@ -134,11 +132,38 @@ router.get("/:id", userController.getUserById);
 /**
  * @swagger
  * /api/users/{id}:
- *   patch:
+ *   put:
  *     summary: Update user profile
  *     tags: [Users]
- *     security:
- *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               username: { type: string }
+ *               bio: { type: string }
+ *               profileImage: { type: string }
+ *               password: { type: string }
+ *     responses:
+ *       200:
+ *         description: Updated user
+ */
+router.put("/:id", authenticate, userController.updateUser);
+
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   patch:
+ *     summary: Partially update user profile
+ *     tags: [Users]
  *     parameters:
  *       - in: path
  *         name: id
@@ -168,8 +193,6 @@ router.patch("/:id", authenticate, userController.updateUser);
  *   delete:
  *     summary: Delete user account
  *     tags: [Users]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id

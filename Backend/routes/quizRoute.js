@@ -28,6 +28,25 @@ router.get("/", quizController.getQuizzes);
 
 /**
  * @swagger
+ * /api/quizzes/search:
+ *   get:
+ *     summary: Search interactive PlayfulEdu quizzes
+ *     tags: [Quizzes]
+ *     parameters:
+ *       - in: query
+ *         name: query
+ *         schema: { type: string }
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Matching quizzes
+ */
+router.get("/search", quizController.getQuizzes);
+
+/**
+ * @swagger
  * /api/quizzes/{id}:
  *   get:
  *     summary: Get quiz details by ID
@@ -49,8 +68,6 @@ router.get("/:id", quizController.getQuizById);
  *   post:
  *     summary: Create a new interactive quiz
  *     tags: [Quizzes]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -69,6 +86,35 @@ router.get("/:id", quizController.getQuizById);
  *         description: Quiz created
  */
 router.post("/", authenticate, quizController.createQuiz);
+
+/**
+ * @swagger
+ * /api/quizzes/{id}:
+ *   put:
+ *     summary: Update an interactive quiz
+ *     tags: [Quizzes]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title: { type: string }
+ *               description: { type: string }
+ *               subject: { type: string }
+ *               difficulty: { type: string, enum: [Easy, Medium, Hard] }
+ *               xpReward: { type: integer }
+ *     responses:
+ *       200:
+ *         description: Quiz updated
+ */
+router.put("/:id", authenticate, quizController.updateQuiz);
 
 /**
  * @swagger
@@ -105,8 +151,6 @@ router.post("/:id/submit", optionalAuthenticate, quizController.submitQuiz);
  *   delete:
  *     summary: Delete a quiz
  *     tags: [Quizzes]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id

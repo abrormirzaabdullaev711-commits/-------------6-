@@ -10,8 +10,6 @@ const router = express.Router();
  *   post:
  *     summary: Create a new PlayfulEdu vertical clip
  *     tags: [Clips]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -70,6 +68,25 @@ router.get("/", optionalAuthenticate, clipController.getClips);
 
 /**
  * @swagger
+ * /api/clips/search:
+ *   get:
+ *     summary: Search PlayfulEdu vertical clips
+ *     tags: [Clips]
+ *     parameters:
+ *       - in: query
+ *         name: query
+ *         schema: { type: string }
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Matching clips
+ */
+router.get("/search", optionalAuthenticate, clipController.getClips);
+
+/**
+ * @swagger
  * /api/clips/{id}:
  *   get:
  *     summary: Get clip by ID
@@ -88,11 +105,41 @@ router.get("/:id", optionalAuthenticate, clipController.getClipById);
 /**
  * @swagger
  * /api/clips/{id}:
- *   patch:
+ *   put:
  *     summary: Update a clip
  *     tags: [Clips]
- *     security:
- *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               videoUrl:
+ *                 type: string
+ *               thumbnail:
+ *                 type: string
+ *               caption:
+ *                 type: string
+ *               category:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Clip updated
+ */
+router.put("/:id", authenticate, clipController.updateClip);
+
+/**
+ * @swagger
+ * /api/clips/{id}:
+ *   patch:
+ *     summary: Partially update a clip
+ *     tags: [Clips]
  *     parameters:
  *       - in: path
  *         name: id
@@ -125,8 +172,6 @@ router.patch("/:id", authenticate, clipController.updateClip);
  *   delete:
  *     summary: Delete a clip
  *     tags: [Clips]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id

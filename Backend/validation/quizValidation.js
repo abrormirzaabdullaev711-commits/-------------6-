@@ -16,16 +16,27 @@ const createQuizSchema = Joi.object({
   questions: Joi.array().items(questionSchema).min(1).max(30).required(),
 });
 
+const updateQuizSchema = Joi.object({
+  title: Joi.string().trim().min(2).max(160),
+  description: Joi.string().trim().max(1000).allow("", null),
+  subject: Joi.string().trim().min(2).max(100),
+  difficulty: Joi.string().valid("Easy", "Medium", "Hard"),
+  xpReward: Joi.number().integer().min(10).max(500),
+  questions: Joi.array().items(questionSchema).min(1).max(30),
+}).min(1);
+
 const submitQuizSchema = Joi.object({
   answers: Joi.array().items(Joi.number().integer().min(-1).max(5)).min(1).required(),
 });
 
 const quizQuerySchema = Joi.object({
   search: Joi.string().trim().max(160).allow(""),
+  query: Joi.string().trim().max(160).allow(""),
   subject: Joi.string().trim().max(100).allow(""),
   difficulty: Joi.string().valid("Easy", "Medium", "Hard", "All").allow(""),
 });
 
 exports.validateQuizCreate = (data) => createQuizSchema.validate(data);
+exports.validateQuizUpdate = (data) => updateQuizSchema.validate(data);
 exports.validateQuizSubmit = (data) => submitQuizSchema.validate(data);
 exports.validateQuizQuery = (data) => quizQuerySchema.validate(data);

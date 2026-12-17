@@ -227,4 +227,123 @@ describe("playfulEdu Backend API (7 Models, 7 Controllers, 7 Routes, 7 Validatio
     assert.equal(clipPostSchema.properties.videoUrl.type, "string");
     assert.equal(clipPostSchema.properties.videoUrl.format, undefined);
   });
+
+  it("Swagger spec removes locks and schemas and documents get, getbyid, search, register, put, delete", async () => {
+    const specRes = await request("GET", "/api-docs.json");
+    assert.equal(specRes.status, 200);
+    const { paths, components } = specRes.body;
+
+    assert.equal(components?.securitySchemes, undefined);
+    assert.equal(components?.schemas, undefined);
+
+    for (const [routePath, methods] of Object.entries(paths)) {
+      for (const [method, operation] of Object.entries(methods)) {
+        assert.equal(
+          operation.security,
+          undefined,
+          `Expected no security lock on ${method.toUpperCase()} ${routePath}`
+        );
+      }
+    }
+
+    assert.ok(paths["/api/auth/register"]?.post);
+    const resources = ["users", "videos", "clips", "savedVideos", "comments", "quizzes", "games"];
+    for (const resName of resources) {
+      assert.ok(paths[`/api/${resName}`]?.get, `Missing GET /api/${resName}`);
+      assert.ok(paths[`/api/${resName}/search`]?.get, `Missing GET /api/${resName}/search`);
+      assert.ok(paths[`/api/${resName}/{id}`]?.get, `Missing GET /api/${resName}/{id}`);
+      assert.ok(paths[`/api/${resName}/{id}`]?.put, `Missing PUT /api/${resName}/{id}`);
+      assert.ok(paths[`/api/${resName}/{id}`]?.delete, `Missing DELETE /api/${resName}/{id}`);
+    }
+  });
+
+  it("New search, getById, and PUT endpoints respond properly", async () => {
+    const userPut = await request(
+      "PUT",
+      `/api/users/${studentId}`,
+      { bio: "Updated via PUT" },
+      studentToken
+    );
+    assert.equal(userPut.status, 200);
+    assert.equal(userPut.body.user.bio, "Updated via PUT");
+
+    const videoSearch = await request("GET", "/api/videos/search?query=Chess");
+    assert.equal(videoSearch.status, 200);
+    assert.ok(videoSearch.body.videos.length >= 1);
+
+    const videoPut = await request(
+      "PUT",
+      `/api/videos/${videoId}`,
+      { title: "Updated Chess Tactics" },
+      studentToken
+    );
+    assert.equal(videoPut.status, 200);
+    assert.equal(videoPut.body.video.title, "Updated Chess Tactics");
+
+    const clipSearch = await request("GET", "/api/clips/search?query=fork");
+    assert.equal(clipSearch.status, 200);
+    assert.ok(clipSearch.body.clips.length >= 1);
+
+    const clipPut = await request(
+      "PUT",
+      `/api/clips/${clipId}`,
+      { caption: "Updated chess fork #chess" },
+      studentToken
+    );
+    assert.equal(clipPut.status, 200);
+    assert.equal(clipPut.body.clip.caption, "Updated chess fork #chess");
+
+    const savedSearch = await request("GET", "/api/savedVideos/search?query=Updated", null, studentToken);
+    assert.equal(savedSearch.status, 200);
+    assert.ok(savedSearch.body.savedVideos.length >= 1);
+    const savedId = savedSearch.body.savedVideos[0]._id;
+
+    const savedById = await request("GET", `/api/savedVideos/${savedId}`, null, studentToken);
+    assert.equal(savedById.status, 200);
+    assert.equal(savedById.body.savedVideo._id, savedId);
+
+    const savedPut = await request(
+      "PUT",
+      `/api/savedVideos/${savedId}`,
+      { notes: "Must rewatch" },
+      studentToken
+    );
+    assert.equal(savedPut.status, 200);
+    assert.equal(savedPut.body.savedVideo.notes, "Must rewatch");
+
+    const commentSearch = await request("GET", "/api/comments/search?query=Awesome");
+    assert.equal(commentSearch.status, 200);
+    assert.ok(commentSearch.body.comments.length >= 1);
+    const commentId = commentSearch.body.comments[0]._id;
+
+    const commentById = await request("GET", `/api/comments/${commentId}`);
+    assert.equal(commentById.status, 200);
+    assert.equal(commentById.body.comment._id, commentId);
+
+    const commentPut = await request(
+      "PUT",
+      `/api/comments/${commentId}`,
+      { text: "Updated awesome lesson!", rating: 5 },
+      studentToken
+    );
+    assert.equal(commentPut.status, 200);
+    assert.equal(commentPut.body.comment.text, "Updated awesome lesson!");
+
+    const quizSearch = await request("GET", "/api/quizzes/search?query=Logic");
+    assert.equal(quizSearch.status, 200);
+    assert.ok(quizSearch.body.quizzes.length >= 1);
+
+    const quizPut = await request(
+      "PUT",
+      `/api/quizzes/${quizId}`,
+      { title: "Updated Logic Quiz" },
+      studentToken
+    );
+    assert.equal(quizPut.status, 200);
+    assert.equal(quizPut.body.quiz.title, "Updated Logic Quiz");
+
+    const gameSearch = await request("GET", "/api/games/search?query=Chess");
+    assert.equal(gameSearch.status, 200);
+    assert.ok(gameSearch.body.games.length >= 1);
+  });
 });

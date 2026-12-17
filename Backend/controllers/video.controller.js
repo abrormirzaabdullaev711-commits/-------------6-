@@ -56,11 +56,12 @@ exports.getVideos = async (req, res) => {
   }
 
   try {
-    const { search, subject, category, level, author, sort, page, limit } = value;
+    const { search, query, subject, category, level, author, sort, page, limit } = value;
     const filter = {};
+    const searchTerm = (search || query || "").trim();
 
-    if (search && search.trim()) {
-      const regex = new RegExp(escapeRegex(search.trim()), "i");
+    if (searchTerm) {
+      const regex = new RegExp(escapeRegex(searchTerm), "i");
       filter.$or = [{ title: regex }, { description: regex }, { subject: regex }];
     }
     if (subject && subject.trim() && subject.toLowerCase() !== "all") {

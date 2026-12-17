@@ -28,6 +28,7 @@ const updateGameSchema = Joi.object({
 
 const gameQuerySchema = Joi.object({
   search: Joi.string().trim().max(150).allow(""),
+  query: Joi.string().trim().max(150).allow(""),
   category: Joi.string().trim().max(80).allow(""),
   type: Joi.string().valid("chess", "memory", "math", "word", "typing", "puzzle", "All").allow(""),
 });

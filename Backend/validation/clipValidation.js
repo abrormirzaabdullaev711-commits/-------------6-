@@ -21,6 +21,7 @@ const updateClipSchema = Joi.object({
 
 const clipQuerySchema = Joi.object({
   search: Joi.string().trim().max(200).allow(""),
+  query: Joi.string().trim().max(200).allow(""),
   category: Joi.string().trim().max(80).allow(""),
   owner: objectIdSchema,
   sort: Joi.string().valid("newest", "views", "likes").default("newest"),

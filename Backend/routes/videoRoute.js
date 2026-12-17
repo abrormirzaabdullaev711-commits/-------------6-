@@ -10,8 +10,6 @@ const router = express.Router();
  *   post:
  *     summary: Create a new PlayfulEdu video lesson
  *     tags: [Videos]
- *     security:
- *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -79,6 +77,25 @@ router.get("/", optionalAuthenticate, videoController.getVideos);
 
 /**
  * @swagger
+ * /api/videos/search:
+ *   get:
+ *     summary: Search PlayfulEdu video lessons
+ *     tags: [Videos]
+ *     parameters:
+ *       - in: query
+ *         name: query
+ *         schema: { type: string }
+ *       - in: query
+ *         name: search
+ *         schema: { type: string }
+ *     responses:
+ *       200:
+ *         description: Matching videos
+ */
+router.get("/search", optionalAuthenticate, videoController.getVideos);
+
+/**
+ * @swagger
  * /api/videos/{id}:
  *   get:
  *     summary: Get video details by ID
@@ -97,11 +114,45 @@ router.get("/:id", optionalAuthenticate, videoController.getVideoById);
 /**
  * @swagger
  * /api/videos/{id}:
- *   patch:
+ *   put:
  *     summary: Update a video lesson
  *     tags: [Videos]
- *     security:
- *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: string }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               title:
+ *                 type: string
+ *               description:
+ *                 type: string
+ *               videoUrl:
+ *                 type: string
+ *               thumbnail:
+ *                 type: string
+ *               subject:
+ *                 type: string
+ *               level:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Video updated
+ */
+router.put("/:id", authenticate, videoController.updateVideo);
+
+/**
+ * @swagger
+ * /api/videos/{id}:
+ *   patch:
+ *     summary: Partially update a video lesson
+ *     tags: [Videos]
  *     parameters:
  *       - in: path
  *         name: id
@@ -138,8 +189,6 @@ router.patch("/:id", authenticate, videoController.updateVideo);
  *   delete:
  *     summary: Delete a video lesson
  *     tags: [Videos]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
@@ -157,8 +206,6 @@ router.delete("/:id", authenticate, videoController.deleteVideo);
  *   post:
  *     summary: Toggle like on a video lesson
  *     tags: [Videos]
- *     security:
- *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: id
