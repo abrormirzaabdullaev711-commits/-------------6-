@@ -6,6 +6,10 @@ dist/
 database.sqlite
 database.sqlite-wal
 database.sqlite-shm
+<<<<<<< HEAD
 data/
 *.sqlite
 *.sqlite-*
+=======
+.env.example
+>>>>>>> 1506511e09f510d3ff4534c68a3b3abb2fa92bfc
