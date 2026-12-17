@@ -1,20 +1,32 @@
-const { Video, Comment, User } = require("../models");
+const { Op, Sequelize } = require("sequelize");
+const { Video, VideoLike, Comment, User } = require("../models");
 const {
   validateVideoCreate,
   validateVideoUpdate,
   validateVideoQuery,
 } = require("../validation/videoValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { AUTHOR_SELECT, sendSafeError, escapeRegex } = require("../utils/controllerHelpers");
+const {
+  AUTHOR_ATTRIBUTES,
+  sendSafeError,
+  lowerLike,
+  lowerEquals,
+  awardUserProgress,
+} = require("../utils/controllerHelpers");
+
+const VIDEO_INCLUDE = [
+  { model: User, as: "author", attributes: AUTHOR_ATTRIBUTES },
+  { model: VideoLike, as: "videoLikes", attributes: ["userId"] },
+];
 
 function formatVideo(doc, currentUserId = null) {
   const plain = typeof doc.toJSON === "function" ? doc.toJSON() : { ...doc };
-  const likesArr = Array.isArray(plain.likes) ? plain.likes : [];
+  const likesArr = Array.isArray(plain.videoLikes) ? plain.videoLikes : [];
   plain.likesCount = likesArr.length;
   plain.isLiked = currentUserId
-    ? likesArr.some((id) => String(id) === String(currentUserId))
+    ? likesArr.some((item) => String(item.userId) === String(currentUserId))
     : false;
-  delete plain.likes;
+  delete plain.videoLikes;
   return plain;
 }
 
@@ -34,16 +46,16 @@ exports.createVideo = async (req, res) => {
       category: req.body.category ? req.body.category.trim() : "Education",
       level: req.body.level || "Beginner",
       duration: req.body.duration ?? null,
-      author: req.user._id,
+      authorId: req.user.id,
     });
 
-    await User.findByIdAndUpdate(req.user._id, {
-      $inc: { xp: 20 },
-      $addToSet: { badges: "Lesson Creator" },
+    await awardUserProgress(User, req.user.id, {
+      xpDelta: 20,
+      addBadge: "Lesson Creator",
     });
 
-    const created = await Video.findById(video._id).populate("author", AUTHOR_SELECT);
-    return res.status(201).json({ video: formatVideo(created, req.user._id) });
+    const created = await Video.findByPk(video.id, { include: VIDEO_INCLUDE });
+    return res.status(201).json({ video: formatVideo(created, req.user.id) });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -57,44 +69,64 @@ exports.getVideos = async (req, res) => {
 
   try {
     const { search, query, subject, category, level, author, sort, page, limit } = value;
-    const filter = {};
+    const conditions = [];
     const searchTerm = (search || query || "").trim();
 
     if (searchTerm) {
-      const regex = new RegExp(escapeRegex(searchTerm), "i");
-      filter.$or = [{ title: regex }, { description: regex }, { subject: regex }];
+      conditions.push({
+        [Op.or]: [
+          lowerLike("Video.title", searchTerm),
+          lowerLike("Video.description", searchTerm),
+          lowerLike("Video.subject", searchTerm),
+        ],
+      });
     }
     if (subject && subject.trim() && subject.toLowerCase() !== "all") {
-      filter.subject = new RegExp(`^${escapeRegex(subject.trim())}$`, "i");
+      conditions.push(lowerEquals("Video.subject", subject));
     }
     if (category && category.trim() && category.toLowerCase() !== "all") {
-      filter.category = new RegExp(`^${escapeRegex(category.trim())}$`, "i");
+      conditions.push(lowerEquals("Video.category", category));
     }
     if (level && level !== "All") {
-      filter.level = level;
+      conditions.push({ level });
     }
     if (author) {
-      filter.author = author;
+      conditions.push({ authorId: Number(author) });
     }
 
-    const sortObj =
+    const where = conditions.length > 0 ? { [Op.and]: conditions } : {};
+
+    const order =
       sort === "views"
-        ? { views: -1, createdAt: -1 }
+        ? [
+            ["views", "DESC"],
+            ["createdAt", "DESC"],
+          ]
         : sort === "likes"
-          ? { views: -1, createdAt: -1 }
-          : { createdAt: -1 };
-    const skip = (page - 1) * limit;
+          ? [
+              [
+                Sequelize.literal(
+                  '(SELECT COUNT(*) FROM "video_likes" WHERE "video_likes"."videoId" = "Video"."id")'
+                ),
+                "DESC",
+              ],
+              ["views", "DESC"],
+              ["createdAt", "DESC"],
+            ]
+          : [["createdAt", "DESC"]];
 
-    const [total, rows] = await Promise.all([
-      Video.countDocuments(filter),
-      Video.find(filter)
-        .populate("author", AUTHOR_SELECT)
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit),
-    ]);
+    const offset = (page - 1) * limit;
 
-    const currentUserId = req.user ? req.user._id : null;
+    const { count: total, rows } = await Video.findAndCountAll({
+      where,
+      include: VIDEO_INCLUDE,
+      distinct: true,
+      order,
+      offset,
+      limit,
+    });
+
+    const currentUserId = req.user ? req.user.id : null;
     const videos = rows.map((v) => formatVideo(v, currentUserId));
     const totalPages = Math.max(1, Math.ceil(total / limit));
 
@@ -121,18 +153,19 @@ exports.getVideoById = async (req, res) => {
   }
 
   try {
-    const video = await Video.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { views: 1 } },
-      { returnDocument: "after" }
-    ).populate("author", AUTHOR_SELECT);
-
-    if (!video) {
+    const existing = await Video.findByPk(req.params.id);
+    if (!existing) {
       return res.status(404).json({ message: "Video not found." });
     }
 
-    const commentsCount = await Comment.countDocuments({ video: video._id });
-    const formatted = formatVideo(video, req.user ? req.user._id : null);
+    await Video.increment("views", { by: 1, where: { id: existing.id } });
+
+    const [video, commentsCount] = await Promise.all([
+      Video.findByPk(existing.id, { include: VIDEO_INCLUDE }),
+      Comment.count({ where: { videoId: existing.id } }),
+    ]);
+
+    const formatted = formatVideo(video, req.user ? req.user.id : null);
     formatted.commentsCount = commentsCount;
 
     return res.status(200).json({ video: formatted });
@@ -153,19 +186,34 @@ exports.updateVideo = async (req, res) => {
   }
 
   try {
-    const video = await Video.findById(req.params.id);
+    const video = await Video.findByPk(req.params.id);
     if (!video) {
       return res.status(404).json({ message: "Video not found." });
     }
-    if (video.author.toString() !== req.user._id.toString()) {
+    if (String(video.authorId) !== String(req.user.id)) {
       return res.status(403).json({ message: "Only the video owner can update this video." });
     }
 
-    video.set(req.body);
+    const allowedFields = [
+      "title",
+      "description",
+      "videoUrl",
+      "thumbnail",
+      "subject",
+      "category",
+      "level",
+      "duration",
+    ];
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        video[field] =
+          typeof req.body[field] === "string" ? req.body[field].trim() : req.body[field];
+      }
+    }
     await video.save();
-    await video.populate("author", AUTHOR_SELECT);
 
-    return res.status(200).json({ video: formatVideo(video, req.user._id) });
+    const updated = await Video.findByPk(video.id, { include: VIDEO_INCLUDE });
+    return res.status(200).json({ video: formatVideo(updated, req.user.id) });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -178,21 +226,17 @@ exports.deleteVideo = async (req, res) => {
   }
 
   try {
-    const video = await Video.findById(req.params.id);
+    const video = await Video.findByPk(req.params.id);
     if (!video) {
       return res.status(404).json({ message: "Video not found." });
     }
 
     const isMod = req.user.role === "admin" || req.user.role === "superadmin";
-    if (video.author.toString() !== req.user._id.toString() && !isMod) {
+    if (String(video.authorId) !== String(req.user.id) && !isMod) {
       return res.status(403).json({ message: "Only the video owner can delete this video." });
     }
 
-    await Promise.all([
-      Video.deleteOne({ _id: video._id }),
-      Comment.deleteMany({ video: video._id }),
-    ]);
-
+    await video.destroy();
     return res.status(200).json({ message: "Video deleted successfully." });
   } catch (err) {
     return sendSafeError(res, err);
@@ -206,24 +250,26 @@ exports.toggleVideoLike = async (req, res) => {
   }
 
   try {
-    const video = await Video.findById(req.params.id);
+    const video = await Video.findByPk(req.params.id);
     if (!video) {
       return res.status(404).json({ message: "Video not found." });
     }
 
-    const userId = req.user._id.toString();
-    const alreadyLiked = video.likes.some((id) => id.toString() === userId);
+    const existingLike = await VideoLike.findOne({
+      where: { videoId: video.id, userId: req.user.id },
+    });
 
-    if (alreadyLiked) {
-      video.likes = video.likes.filter((id) => id.toString() !== userId);
+    const alreadyLiked = Boolean(existingLike);
+    if (existingLike) {
+      await existingLike.destroy();
     } else {
-      video.likes.push(req.user._id);
+      await VideoLike.create({ videoId: video.id, userId: req.user.id });
     }
-    await video.save();
 
+    const likesCount = await VideoLike.count({ where: { videoId: video.id } });
     return res.status(alreadyLiked ? 200 : 201).json({
       liked: !alreadyLiked,
-      likesCount: video.likes.length,
+      likesCount,
     });
   } catch (err) {
     return sendSafeError(res, err);

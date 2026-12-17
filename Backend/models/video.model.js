@@ -1,83 +1,149 @@
-const mongoose = require("mongoose");
+const { Model, DataTypes } = require("sequelize");
 
-const videoSchema = new mongoose.Schema(
-  {
-    title: {
-      type: String,
-      required: [true, "Title is required"],
-      trim: true,
-      maxlength: [200, "Title cannot exceed 200 characters"],
-    },
-    description: {
-      type: String,
-      trim: true,
-      default: "",
-      maxlength: [5000, "Description cannot exceed 5000 characters"],
-    },
-    videoUrl: {
-      type: String,
-      required: [true, "Video URL is required"],
-      trim: true,
-      maxlength: [1000, "Video URL cannot exceed 1000 characters"],
-    },
-    thumbnail: {
-      type: String,
-      trim: true,
-      default: null,
-    },
-    subject: {
-      type: String,
-      trim: true,
-      default: "Computer Science",
-    },
-    category: {
-      type: String,
-      trim: true,
-      default: "Education",
-    },
-    level: {
-      type: String,
-      enum: ["Beginner", "Intermediate", "Advanced"],
-      default: "Beginner",
-    },
-    duration: {
-      type: Number,
-      default: null,
-      min: 1,
-    },
-    views: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    likes: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    author: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "Author is required"],
-      index: true,
-    },
-  },
-  {
-    timestamps: true,
-    versionKey: false,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
+const ALLOWED_LEVELS = ["Beginner", "Intermediate", "Advanced"];
+
+class Video extends Model {
+  get _id() {
+    return this.id;
   }
-);
 
-videoSchema.virtual("likesCount").get(function () {
-  return Array.isArray(this.likes) ? this.likes.length : 0;
-});
+  toJSON() {
+    const values = { ...this.get({ plain: true }) };
+    if (values.id !== undefined) {
+      values._id = values.id;
+    }
+    return values;
+  }
+}
 
-videoSchema.index({ subject: 1 });
-videoSchema.index({ category: 1 });
-videoSchema.index({ views: -1, createdAt: -1 });
-videoSchema.index({ createdAt: -1 });
+class VideoLike extends Model {}
 
-module.exports = mongoose.model("Video", videoSchema);
+function initVideoModel(sequelize) {
+  Video.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      title: {
+        type: DataTypes.STRING(200),
+        allowNull: false,
+        validate: {
+          len: { args: [1, 200], msg: "Title cannot exceed 200 characters" },
+        },
+      },
+      description: {
+        type: DataTypes.TEXT,
+        allowNull: false,
+        defaultValue: "",
+      },
+      videoUrl: {
+        type: DataTypes.STRING(1000),
+        allowNull: false,
+      },
+      thumbnail: {
+        type: DataTypes.STRING(1000),
+        allowNull: true,
+        defaultValue: null,
+      },
+      subject: {
+        type: DataTypes.STRING(100),
+        allowNull: false,
+        defaultValue: "Computer Science",
+      },
+      category: {
+        type: DataTypes.STRING(100),
+        allowNull: false,
+        defaultValue: "Education",
+      },
+      level: {
+        type: DataTypes.STRING(30),
+        allowNull: false,
+        defaultValue: "Beginner",
+        validate: {
+          isIn: { args: [ALLOWED_LEVELS], msg: "Invalid video level" },
+        },
+      },
+      duration: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        validate: { min: 1 },
+      },
+      views: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        validate: { min: 0 },
+      },
+      authorId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: {
+          model: "users",
+          key: "id",
+        },
+        onDelete: "CASCADE",
+      },
+    },
+    {
+      sequelize,
+      modelName: "Video",
+      tableName: "videos",
+      timestamps: true,
+      indexes: [
+        { fields: ["authorId"] },
+        { fields: ["subject"] },
+        { fields: ["category"] },
+        { fields: ["views", "createdAt"] },
+        { fields: ["createdAt"] },
+      ],
+    }
+  );
+
+  VideoLike.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      videoId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: {
+          model: "videos",
+          key: "id",
+        },
+        onDelete: "CASCADE",
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: {
+          model: "users",
+          key: "id",
+        },
+        onDelete: "CASCADE",
+      },
+    },
+    {
+      sequelize,
+      modelName: "VideoLike",
+      tableName: "video_likes",
+      timestamps: true,
+      updatedAt: false,
+      indexes: [
+        {
+          unique: true,
+          fields: ["videoId", "userId"],
+        },
+      ],
+    }
+  );
+
+  return { Video, VideoLike };
+}
+
+module.exports = { Video, VideoLike, initVideoModel };

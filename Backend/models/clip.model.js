@@ -1,87 +1,158 @@
-const mongoose = require("mongoose");
+const { Model, DataTypes } = require("sequelize");
 
-const clipSchema = new mongoose.Schema(
-  {
-    videoUrl: {
-      type: String,
-      required: [true, "Video URL is required"],
-      trim: true,
-      maxlength: [1000, "Video URL cannot exceed 1000 characters"],
-    },
-    thumbnail: {
-      type: String,
-      trim: true,
-      default: null,
-    },
-    caption: {
-      type: String,
-      required: [true, "Caption is required"],
-      trim: true,
-      maxlength: [2200, "Caption cannot exceed 2200 characters"],
-    },
-    owner: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "Clip owner is required"],
-      index: true,
-    },
-    likes: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    saves: [
-      {
-        type: mongoose.Schema.Types.ObjectId,
-        ref: "User",
-      },
-    ],
-    views: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    shares: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
-    duration: {
-      type: Number,
-      default: null,
-      min: 1,
-    },
-    category: {
-      type: String,
-      trim: true,
-      default: "Education",
-    },
-    tags: [
-      {
-        type: String,
-        trim: true,
-      },
-    ],
-  },
-  {
-    timestamps: true,
-    versionKey: false,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
+class Clip extends Model {
+  get _id() {
+    return this.id;
   }
-);
 
-clipSchema.virtual("likesCount").get(function () {
-  return Array.isArray(this.likes) ? this.likes.length : 0;
-});
+  toJSON() {
+    const values = { ...this.get({ plain: true }) };
+    if (values.id !== undefined) {
+      values._id = values.id;
+    }
+    if (!Array.isArray(values.tags)) {
+      values.tags = [];
+    }
+    return values;
+  }
+}
 
-clipSchema.virtual("savesCount").get(function () {
-  return Array.isArray(this.saves) ? this.saves.length : 0;
-});
+class ClipLike extends Model {}
+class ClipSave extends Model {}
 
-clipSchema.index({ createdAt: -1 });
-clipSchema.index({ views: -1, createdAt: -1 });
-clipSchema.index({ caption: "text", category: "text", tags: "text" });
+function initClipModel(sequelize) {
+  Clip.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      videoUrl: {
+        type: DataTypes.STRING(1000),
+        allowNull: false,
+      },
+      thumbnail: {
+        type: DataTypes.STRING(1000),
+        allowNull: true,
+        defaultValue: null,
+      },
+      caption: {
+        type: DataTypes.TEXT,
+        allowNull: false,
+      },
+      ownerId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: {
+          model: "users",
+          key: "id",
+        },
+        onDelete: "CASCADE",
+      },
+      views: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        validate: { min: 0 },
+      },
+      shares: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 0,
+        validate: { min: 0 },
+      },
+      duration: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        validate: { min: 1 },
+      },
+      category: {
+        type: DataTypes.STRING(80),
+        allowNull: false,
+        defaultValue: "Education",
+      },
+      tags: {
+        type: DataTypes.JSON,
+        allowNull: false,
+        defaultValue: [],
+      },
+    },
+    {
+      sequelize,
+      modelName: "Clip",
+      tableName: "clips",
+      timestamps: true,
+      indexes: [
+        { fields: ["ownerId"] },
+        { fields: ["createdAt"] },
+        { fields: ["views", "createdAt"] },
+      ],
+    }
+  );
 
-module.exports = mongoose.model("Clip", clipSchema);
+  ClipLike.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      clipId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "clips", key: "id" },
+        onDelete: "CASCADE",
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "CASCADE",
+      },
+    },
+    {
+      sequelize,
+      modelName: "ClipLike",
+      tableName: "clip_likes",
+      timestamps: true,
+      updatedAt: false,
+      indexes: [{ unique: true, fields: ["clipId", "userId"] }],
+    }
+  );
+
+  ClipSave.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      clipId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "clips", key: "id" },
+        onDelete: "CASCADE",
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "CASCADE",
+      },
+    },
+    {
+      sequelize,
+      modelName: "ClipSave",
+      tableName: "clip_saves",
+      timestamps: true,
+      updatedAt: false,
+      indexes: [{ unique: true, fields: ["clipId", "userId"] }],
+    }
+  );
+
+  return { Clip, ClipLike, ClipSave };
+}
+
+module.exports = { Clip, ClipLike, ClipSave, initClipModel };

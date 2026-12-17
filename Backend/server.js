@@ -7,7 +7,7 @@ require("dotenv").config({
   path: path.join(__dirname, ".env"),
 });
 
-const { connectDB, disconnectDB, getConnectionStatus } = require("./config/db");
+const { connectDB, disconnectDB, getConnectionStatus, getDialect } = require("./config/db");
 const { seedDatabase } = require("./utils/seed");
 const swaggerSpec = require("./swagger/swagger");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
@@ -88,7 +88,7 @@ app.get("/", (req, res) => {
  * @swagger
  * /api/health:
  *   get:
- *     summary: Check playfulEdu API and MongoDB health status
+ *     summary: Check playfulEdu API and SQL database health status
  *     tags: [Health]
  *     responses:
  *       200:
@@ -103,6 +103,7 @@ app.get("/api/health", (req, res) => {
     status: isHealthy ? "ok" : "degraded",
     service: "playfulEdu",
     database: dbStatus,
+    dialect: getDialect(),
     timestamp: new Date().toISOString(),
   });
 });

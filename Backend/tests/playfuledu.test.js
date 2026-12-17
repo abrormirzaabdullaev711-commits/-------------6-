@@ -74,6 +74,8 @@ describe("playfulEdu Backend API (7 Models, 7 Controllers, 7 Routes, 7 Validatio
     const healthRes = await request("GET", "/api/health");
     assert.equal(healthRes.status, 200);
     assert.equal(healthRes.body.service, "playfulEdu");
+    assert.equal(healthRes.body.database, "connected");
+    assert.equal(healthRes.body.dialect, "sqlite");
   });
 
   it("1. Users/Auth register, login, me, and XP leaderboard work", async () => {
@@ -345,5 +347,94 @@ describe("playfulEdu Backend API (7 Models, 7 Controllers, 7 Routes, 7 Validatio
     const gameSearch = await request("GET", "/api/games/search?query=Chess");
     assert.equal(gameSearch.status, 200);
     assert.ok(gameSearch.body.games.length >= 1);
+  });
+
+  it("SQL relational behavior: login, duplicates, sort=likes, clip like/save/share, and deletes work", async () => {
+    const loginRes = await request("POST", "/api/auth/login", {
+      email: "aziz@playfuledu.io",
+      password: "Password123!",
+    });
+    assert.equal(loginRes.status, 200);
+    assert.ok(loginRes.body.token);
+
+    const dupRes = await request("POST", "/api/auth/register", {
+      name: "Duplicate",
+      username: "aziz_edu",
+      email: "other@playfuledu.io",
+      password: "Password123!",
+    });
+    assert.equal(dupRes.status, 409);
+
+    const userSearch = await request("GET", "/api/users/search?query=Aziz");
+    assert.equal(userSearch.status, 200);
+    assert.equal(userSearch.body.users.length, 1);
+
+    const profileRes = await request("GET", `/api/users/${studentId}`);
+    assert.equal(profileRes.status, 200);
+    assert.equal(profileRes.body.user.videosCount, 1);
+    assert.equal(profileRes.body.user.clipsCount, 1);
+
+    const videosByLikes = await request("GET", "/api/videos?sort=likes", null, studentToken);
+    assert.equal(videosByLikes.status, 200);
+    assert.equal(videosByLikes.body.videos[0].likesCount, 1);
+    assert.equal(videosByLikes.body.videos[0].isLiked, true);
+
+    const videoDetail = await request("GET", `/api/videos/${videoId}`, null, studentToken);
+    assert.equal(videoDetail.status, 200);
+    assert.equal(videoDetail.body.video.views, 1);
+    assert.equal(videoDetail.body.video.commentsCount, 1);
+
+    const clipLike = await request("POST", `/api/clips/${clipId}/like`, {}, studentToken);
+    assert.equal(clipLike.status, 201);
+    assert.equal(clipLike.body.liked, true);
+    assert.equal(clipLike.body.likesCount, 1);
+
+    const clipSave = await request("POST", `/api/clips/${clipId}/save`, {}, studentToken);
+    assert.equal(clipSave.status, 201);
+    assert.equal(clipSave.body.saved, true);
+    assert.equal(clipSave.body.savesCount, 1);
+
+    const clipShare = await request("POST", `/api/clips/${clipId}/share`);
+    assert.equal(clipShare.status, 200);
+    assert.equal(clipShare.body.shares, 1);
+
+    const clipsByLikes = await request("GET", "/api/clips?sort=likes", null, studentToken);
+    assert.equal(clipsByLikes.status, 200);
+    assert.equal(clipsByLikes.body.clips[0].likesCount, 1);
+    assert.equal(clipsByLikes.body.clips[0].commentsCount, 0);
+
+    const dupSave = await request("POST", "/api/savedVideos", { videoId }, studentToken);
+    assert.equal(dupSave.status, 409);
+
+    const saveClipRes = await request("POST", "/api/savedVideos", { clipId }, studentToken);
+    assert.equal(saveClipRes.status, 201);
+
+    const quizUpdateQuestions = await request(
+      "PUT",
+      `/api/quizzes/${quizId}`,
+      {
+        questions: [
+          {
+            prompt: "3 * 3 = ?",
+            options: ["6", "9"],
+            correctIndex: 1,
+            explanation: "3 times 3 is 9.",
+          },
+        ],
+      },
+      studentToken
+    );
+    assert.equal(quizUpdateQuestions.status, 200);
+    assert.equal(quizUpdateQuestions.body.quiz.questionsCount, 1);
+    assert.equal(quizUpdateQuestions.body.quiz.questions[0].prompt, "3 * 3 = ?");
+
+    const delQuiz = await request("DELETE", `/api/quizzes/${quizId}`, null, studentToken);
+    assert.equal(delQuiz.status, 200);
+
+    const delClip = await request("DELETE", `/api/clips/${clipId}`, null, studentToken);
+    assert.equal(delClip.status, 200);
+
+    const delVideo = await request("DELETE", `/api/videos/${videoId}`, null, studentToken);
+    assert.equal(delVideo.status, 200);
   });
 });

@@ -1,4 +1,5 @@
-const { Game, User } = require("../models");
+const { Op } = require("sequelize");
+const { sequelize, Game, GameScore, User } = require("../models");
 const {
   validateGameCreate,
   validateGameUpdate,
@@ -6,7 +7,25 @@ const {
   validateGameScore,
 } = require("../validation/gameValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { sendSafeError, escapeRegex } = require("../utils/controllerHelpers");
+const {
+  sendSafeError,
+  lowerLike,
+  lowerEquals,
+  awardUserProgress,
+} = require("../utils/controllerHelpers");
+
+const GAME_SCORE_INCLUDE = [
+  {
+    model: GameScore,
+    as: "scores",
+    separate: true,
+    order: [
+      ["score", "DESC"],
+      ["timeSeconds", "ASC"],
+    ],
+    limit: 100,
+  },
+];
 
 function toSlug(title = "") {
   return String(title)
@@ -37,7 +56,8 @@ exports.createGame = async (req, res) => {
       rules: Array.isArray(req.body.rules) ? req.body.rules : [],
     });
 
-    return res.status(201).json({ game });
+    const created = await Game.findByPk(game.id, { include: GAME_SCORE_INCLUDE });
+    return res.status(201).json({ game: created });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -51,21 +71,31 @@ exports.getGames = async (req, res) => {
 
   try {
     const { search, query, category, type } = value;
-    const filter = {};
+    const conditions = [];
     const searchTerm = (search || query || "").trim();
 
     if (searchTerm) {
-      const regex = new RegExp(escapeRegex(searchTerm), "i");
-      filter.$or = [{ title: regex }, { description: regex }, { category: regex }];
+      conditions.push({
+        [Op.or]: [
+          lowerLike("Game.title", searchTerm),
+          lowerLike("Game.description", searchTerm),
+          lowerLike("Game.category", searchTerm),
+        ],
+      });
     }
     if (category && category.trim() && category.toLowerCase() !== "all") {
-      filter.category = new RegExp(`^${escapeRegex(category.trim())}$`, "i");
+      conditions.push(lowerEquals("Game.category", category));
     }
     if (type && type !== "All") {
-      filter.type = type;
+      conditions.push({ type });
     }
 
-    const games = await Game.find(filter).sort({ createdAt: 1 });
+    const where = conditions.length > 0 ? { [Op.and]: conditions } : {};
+    const games = await Game.findAll({
+      where,
+      include: GAME_SCORE_INCLUDE,
+      order: [["createdAt", "ASC"]],
+    });
     return res.status(200).json({ games });
   } catch (err) {
     return sendSafeError(res, err);
@@ -79,7 +109,7 @@ exports.getGameById = async (req, res) => {
   }
 
   try {
-    const game = await Game.findById(req.params.id);
+    const game = await Game.findByPk(req.params.id, { include: GAME_SCORE_INCLUDE });
     if (!game) {
       return res.status(404).json({ message: "Game not found." });
     }
@@ -100,13 +130,32 @@ exports.updateGame = async (req, res) => {
   }
 
   try {
-    const game = await Game.findById(req.params.id);
+    const game = await Game.findByPk(req.params.id);
     if (!game) {
       return res.status(404).json({ message: "Game not found." });
     }
-    game.set(req.body);
+
+    const allowedFields = [
+      "title",
+      "type",
+      "description",
+      "thumbnail",
+      "gameUrl",
+      "category",
+      "difficulty",
+      "xpReward",
+      "rules",
+    ];
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        game[field] =
+          typeof req.body[field] === "string" ? req.body[field].trim() : req.body[field];
+      }
+    }
     await game.save();
-    return res.status(200).json({ game });
+
+    const updated = await Game.findByPk(game.id, { include: GAME_SCORE_INCLUDE });
+    return res.status(200).json({ game: updated });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -119,8 +168,8 @@ exports.deleteGame = async (req, res) => {
   }
 
   try {
-    const deleted = await Game.findByIdAndDelete(req.params.id);
-    if (!deleted) {
+    const deletedCount = await Game.destroy({ where: { id: req.params.id } });
+    if (!deletedCount) {
       return res.status(404).json({ message: "Game not found." });
     }
     return res.status(200).json({ message: "Game deleted successfully." });
@@ -140,29 +189,10 @@ exports.submitScore = async (req, res) => {
   }
 
   try {
-    const game = await Game.findById(req.params.id);
+    const game = await Game.findByPk(req.params.id);
     if (!game) {
       return res.status(404).json({ message: "Game not found." });
     }
-
-    const entry = {
-      user: req.user._id,
-      username: req.user.username,
-      score: value.score,
-      result: value.result,
-      moves: value.moves,
-      difficulty: value.difficulty,
-      timeSeconds: value.timeSeconds,
-      playedAt: new Date(),
-    };
-
-    game.playsCount += 1;
-    game.scores.push(entry);
-    game.scores.sort((a, b) => b.score - a.score || a.timeSeconds - b.timeSeconds);
-    if (game.scores.length > 100) {
-      game.scores = game.scores.slice(0, 100);
-    }
-    await game.save();
 
     const xpEarned =
       value.result === "win"
@@ -171,31 +201,68 @@ exports.submitScore = async (req, res) => {
           ? Math.round(game.xpReward * 0.6)
           : Math.max(10, Math.round(game.xpReward * 0.4));
 
-    const userUpdate = { $inc: { xp: xpEarned } };
+    let chessRatingDelta = 0;
+    let chessResult = null;
+    let addBadge = null;
+
     if (game.type === "chess") {
       if (value.result === "win") {
-        userUpdate.$inc.chessRating = 24;
-        userUpdate.$inc["chessStats.wins"] = 1;
-        userUpdate.$addToSet = { badges: "Chess Tactician" };
+        chessRatingDelta = 24;
+        chessResult = "win";
+        addBadge = "Chess Tactician";
       } else if (value.result === "loss") {
-        userUpdate.$inc.chessRating = -12;
-        userUpdate.$inc["chessStats.losses"] = 1;
+        chessRatingDelta = -12;
+        chessResult = "loss";
       } else if (value.result === "draw") {
-        userUpdate.$inc.chessRating = 4;
-        userUpdate.$inc["chessStats.draws"] = 1;
+        chessRatingDelta = 4;
+        chessResult = "draw";
       }
     } else if (value.score >= 500) {
-      userUpdate.$addToSet = { badges: `${game.title} Pro` };
+      addBadge = `${game.title} Pro`;
     }
 
-    const updatedUser = await User.findByIdAndUpdate(req.user._id, userUpdate, {
-      returnDocument: "after",
+    const { entry, updatedUser } = await sequelize.transaction(async (transaction) => {
+      await Game.increment("playsCount", { by: 1, where: { id: game.id }, transaction });
+
+      const scoreRow = await GameScore.create(
+        {
+          gameId: game.id,
+          userId: req.user.id,
+          username: req.user.username,
+          score: value.score,
+          result: value.result,
+          moves: value.moves,
+          difficulty: value.difficulty,
+          timeSeconds: value.timeSeconds,
+          playedAt: new Date(),
+        },
+        { transaction }
+      );
+
+      const user = await awardUserProgress(User, req.user.id, {
+        xpDelta: xpEarned,
+        chessRatingDelta,
+        chessResult,
+        addBadge,
+        transaction,
+      });
+
+      return { entry: scoreRow, updatedUser: user };
+    });
+
+    const leaderboard = await GameScore.findAll({
+      where: { gameId: game.id },
+      order: [
+        ["score", "DESC"],
+        ["timeSeconds", "ASC"],
+      ],
+      limit: 15,
     });
 
     return res.status(201).json({
       entry,
       xpEarned,
-      leaderboard: game.scores.slice(0, 15),
+      leaderboard,
       user: updatedUser ? updatedUser.toJSON() : null,
     });
   } catch (err) {
@@ -210,19 +277,25 @@ exports.getLeaderboard = async (req, res) => {
   }
 
   try {
-    const game = await Game.findById(req.params.id);
+    const game = await Game.findByPk(req.params.id);
     if (!game) {
       return res.status(404).json({ message: "Game not found." });
     }
 
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 15));
-    const leaderboard = [...game.scores]
-      .sort((a, b) => b.score - a.score || a.timeSeconds - b.timeSeconds)
-      .slice(0, limit);
+    const leaderboard = await GameScore.findAll({
+      where: { gameId: game.id },
+      order: [
+        ["score", "DESC"],
+        ["timeSeconds", "ASC"],
+      ],
+      limit,
+    });
 
     return res.status(200).json({
       game: {
-        _id: game._id,
+        id: game.id,
+        _id: game.id,
         title: game.title,
         slug: game.slug,
         type: game.type,

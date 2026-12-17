@@ -1,51 +1,89 @@
-const mongoose = require("mongoose");
+const { Model, DataTypes } = require("sequelize");
 
-const commentSchema = new mongoose.Schema(
-  {
-    text: {
-      type: String,
-      required: [true, "Comment text is required"],
-      trim: true,
-      minlength: [1, "Comment cannot be empty"],
-      maxlength: [2000, "Comment cannot exceed 2000 characters"],
-    },
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: [true, "User is required"],
-      index: true,
-    },
-    video: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Video",
-      default: null,
-      index: true,
-    },
-    clip: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Clip",
-      default: null,
-      index: true,
-    },
-    game: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Game",
-      default: null,
-      index: true,
-    },
-    rating: {
-      type: Number,
-      min: 1,
-      max: 5,
-      default: null,
-    },
-  },
-  {
-    timestamps: true,
-    versionKey: false,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
+class Comment extends Model {
+  get _id() {
+    return this.id;
   }
-);
 
-module.exports = mongoose.model("Comment", commentSchema);
+  toJSON() {
+    const values = { ...this.get({ plain: true }) };
+    if (values.id !== undefined) {
+      values._id = values.id;
+    }
+    values.video = values.videoId ?? null;
+    values.clip = values.clipId ?? null;
+    values.game = values.gameId ?? null;
+    if (!values.user && values.userId !== undefined) {
+      values.user = values.userId;
+    }
+    return values;
+  }
+}
+
+function initCommentModel(sequelize) {
+  Comment.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      text: {
+        type: DataTypes.TEXT,
+        allowNull: false,
+        validate: {
+          len: { args: [1, 2000], msg: "Comment must be between 1 and 2000 characters" },
+        },
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "CASCADE",
+      },
+      videoId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        references: { model: "videos", key: "id" },
+        onDelete: "CASCADE",
+      },
+      clipId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        references: { model: "clips", key: "id" },
+        onDelete: "CASCADE",
+      },
+      gameId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        references: { model: "games", key: "id" },
+        onDelete: "CASCADE",
+      },
+      rating: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        validate: { min: 1, max: 5 },
+      },
+    },
+    {
+      sequelize,
+      modelName: "Comment",
+      tableName: "comments",
+      timestamps: true,
+      indexes: [
+        { fields: ["userId"] },
+        { fields: ["videoId"] },
+        { fields: ["clipId"] },
+        { fields: ["gameId"] },
+      ],
+    }
+  );
+
+  return Comment;
+}
+
+module.exports = { Comment, initCommentModel };

@@ -1,10 +1,43 @@
-const { SavedVideo, Video, Clip } = require("../models");
+const { Op } = require("sequelize");
+const { SavedVideo, Video, Clip, User } = require("../models");
 const {
   validateSavedVideoCreate,
   validateSavedVideoUpdate,
 } = require("../validation/savedVideoValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { AUTHOR_SELECT, sendSafeError } = require("../utils/controllerHelpers");
+const { AUTHOR_ATTRIBUTES, sendSafeError } = require("../utils/controllerHelpers");
+
+const SAVED_INCLUDE = [
+  {
+    model: Video,
+    as: "video",
+    include: [{ model: User, as: "author", attributes: AUTHOR_ATTRIBUTES }],
+  },
+  {
+    model: Clip,
+    as: "clip",
+    include: [{ model: User, as: "owner", attributes: AUTHOR_ATTRIBUTES }],
+  },
+];
+
+async function findSavedRecordForUser(userId, rawParamId, includeRelations = false) {
+  const numericId = Number(rawParamId);
+  const options = includeRelations ? { include: SAVED_INCLUDE } : {};
+
+  const byId = await SavedVideo.findOne({
+    where: { userId, id: numericId },
+    ...options,
+  });
+  if (byId) return byId;
+
+  return SavedVideo.findOne({
+    where: {
+      userId,
+      [Op.or]: [{ videoId: numericId }, { clipId: numericId }],
+    },
+    ...options,
+  });
+}
 
 exports.saveVideo = async (req, res) => {
   const { error } = validateSavedVideoCreate(req.body);
@@ -16,36 +49,37 @@ exports.saveVideo = async (req, res) => {
     const { videoId, clipId, notes } = req.body;
 
     if (videoId) {
-      const video = await Video.findById(videoId);
+      const video = await Video.findByPk(videoId);
       if (!video) return res.status(404).json({ message: "Video not found." });
 
-      const existing = await SavedVideo.findOne({ user: req.user._id, video: videoId });
+      const existing = await SavedVideo.findOne({
+        where: { userId: req.user.id, videoId: Number(videoId) },
+      });
       if (existing) {
         return res.status(409).json({ message: "This video is already saved in your library." });
       }
     }
 
     if (clipId) {
-      const clip = await Clip.findById(clipId);
+      const clip = await Clip.findByPk(clipId);
       if (!clip) return res.status(404).json({ message: "Clip not found." });
 
-      const existing = await SavedVideo.findOne({ user: req.user._id, clip: clipId });
+      const existing = await SavedVideo.findOne({
+        where: { userId: req.user.id, clipId: Number(clipId) },
+      });
       if (existing) {
         return res.status(409).json({ message: "This clip is already saved in your library." });
       }
     }
 
     const saved = await SavedVideo.create({
-      user: req.user._id,
-      video: videoId || null,
-      clip: clipId || null,
+      userId: req.user.id,
+      videoId: videoId ? Number(videoId) : null,
+      clipId: clipId ? Number(clipId) : null,
       notes: notes ? notes.trim() : "",
     });
 
-    const populated = await SavedVideo.findById(saved._id)
-      .populate({ path: "video", populate: { path: "author", select: AUTHOR_SELECT } })
-      .populate({ path: "clip", populate: { path: "owner", select: AUTHOR_SELECT } });
-
+    const populated = await SavedVideo.findByPk(saved.id, { include: SAVED_INCLUDE });
     return res.status(201).json({ savedVideo: populated });
   } catch (err) {
     return sendSafeError(res, err);
@@ -54,10 +88,11 @@ exports.saveVideo = async (req, res) => {
 
 exports.getSavedVideos = async (req, res) => {
   try {
-    const savedVideos = await SavedVideo.find({ user: req.user._id })
-      .populate({ path: "video", populate: { path: "author", select: AUTHOR_SELECT } })
-      .populate({ path: "clip", populate: { path: "owner", select: AUTHOR_SELECT } })
-      .sort({ createdAt: -1 });
+    const savedVideos = await SavedVideo.findAll({
+      where: { userId: req.user.id },
+      include: SAVED_INCLUDE,
+      order: [["createdAt", "DESC"]],
+    });
 
     return res.status(200).json({ savedVideos });
   } catch (err) {
@@ -68,10 +103,11 @@ exports.getSavedVideos = async (req, res) => {
 exports.searchSavedVideos = async (req, res) => {
   try {
     const term = String(req.query.query || req.query.search || "").trim().toLowerCase();
-    const savedVideos = await SavedVideo.find({ user: req.user._id })
-      .populate({ path: "video", populate: { path: "author", select: AUTHOR_SELECT } })
-      .populate({ path: "clip", populate: { path: "owner", select: AUTHOR_SELECT } })
-      .sort({ createdAt: -1 });
+    const savedVideos = await SavedVideo.findAll({
+      where: { userId: req.user.id },
+      include: SAVED_INCLUDE,
+      order: [["createdAt", "DESC"]],
+    });
 
     const filtered = term
       ? savedVideos.filter((item) => {
@@ -102,13 +138,7 @@ exports.getSavedVideoById = async (req, res) => {
   }
 
   try {
-    const savedVideo = await SavedVideo.findOne({
-      user: req.user._id,
-      $or: [{ _id: req.params.id }, { video: req.params.id }, { clip: req.params.id }],
-    })
-      .populate({ path: "video", populate: { path: "author", select: AUTHOR_SELECT } })
-      .populate({ path: "clip", populate: { path: "owner", select: AUTHOR_SELECT } });
-
+    const savedVideo = await findSavedRecordForUser(req.user.id, req.params.id, true);
     if (!savedVideo) {
       return res.status(404).json({ message: "Saved item not found." });
     }
@@ -130,11 +160,7 @@ exports.updateSavedVideo = async (req, res) => {
   }
 
   try {
-    const savedVideo = await SavedVideo.findOne({
-      user: req.user._id,
-      $or: [{ _id: req.params.id }, { video: req.params.id }, { clip: req.params.id }],
-    });
-
+    const savedVideo = await findSavedRecordForUser(req.user.id, req.params.id, false);
     if (!savedVideo) {
       return res.status(404).json({ message: "Saved item not found." });
     }
@@ -142,10 +168,7 @@ exports.updateSavedVideo = async (req, res) => {
     savedVideo.notes = req.body.notes ? req.body.notes.trim() : "";
     await savedVideo.save();
 
-    const populated = await SavedVideo.findById(savedVideo._id)
-      .populate({ path: "video", populate: { path: "author", select: AUTHOR_SELECT } })
-      .populate({ path: "clip", populate: { path: "owner", select: AUTHOR_SELECT } });
-
+    const populated = await SavedVideo.findByPk(savedVideo.id, { include: SAVED_INCLUDE });
     return res.status(200).json({ savedVideo: populated });
   } catch (err) {
     return sendSafeError(res, err);
@@ -159,16 +182,12 @@ exports.deleteSavedVideo = async (req, res) => {
   }
 
   try {
-    const record = await SavedVideo.findOne({
-      user: req.user._id,
-      $or: [{ _id: req.params.id }, { video: req.params.id }, { clip: req.params.id }],
-    });
-
+    const record = await findSavedRecordForUser(req.user.id, req.params.id, false);
     if (!record) {
       return res.status(404).json({ message: "Saved item not found." });
     }
 
-    await SavedVideo.deleteOne({ _id: record._id });
+    await record.destroy();
     return res.status(200).json({ message: "Removed from saved library." });
   } catch (err) {
     return sendSafeError(res, err);

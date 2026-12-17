@@ -1,8 +1,21 @@
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
 
-const { connectDB, disconnectDB } = require("../config/db");
-const { User, Video, Clip, SavedVideo, Comment, Quiz, Game } = require("../models");
+const { connectDB, disconnectDB, getDialect } = require("../config/db");
+const {
+  User,
+  Video,
+  VideoLike,
+  Clip,
+  ClipLike,
+  ClipSave,
+  SavedVideo,
+  Comment,
+  Quiz,
+  QuizQuestion,
+  Game,
+  GameScore,
+} = require("../models");
 
 const SAMPLE_USERS = [
   {
@@ -70,7 +83,8 @@ function buildGames(users) {
       difficulty: "Adaptive",
       xpReward: 75,
       gameUrl: "/games?play=chess-arena",
-      thumbnail: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=900&q=80",
+      thumbnail:
+        "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=900&q=80",
       description:
         "Full interactive Chess engine with legal move highlights, castling, en passant, pawn promotion, checkmate detection, Pass & Play mode, and smart AI opponent!",
       rules: [
@@ -80,9 +94,9 @@ function buildGames(users) {
       ],
       playsCount: 142,
       scores: [
-        { user: astra._id, username: astra.username, score: 1850, result: "win", moves: 28, difficulty: "hard", timeSeconds: 210 },
-        { user: marcus._id, username: marcus.username, score: 1620, result: "win", moves: 34, difficulty: "medium", timeSeconds: 295 },
-        { user: sara._id, username: sara.username, score: 1285, result: "win", moves: 41, difficulty: "easy", timeSeconds: 340 },
+        { userId: astra.id, username: astra.username, score: 1850, result: "win", moves: 28, difficulty: "hard", timeSeconds: 210 },
+        { userId: marcus.id, username: marcus.username, score: 1620, result: "win", moves: 34, difficulty: "medium", timeSeconds: 295 },
+        { userId: sara.id, username: sara.username, score: 1285, result: "win", moves: 41, difficulty: "easy", timeSeconds: 340 },
       ],
     },
     {
@@ -93,16 +107,18 @@ function buildGames(users) {
       difficulty: "Easy",
       xpReward: 40,
       gameUrl: "/games?play=memory-flip",
-      thumbnail: "https://images.unsplash.com/photo-1611996575749-79a3a250f948?auto=format&fit=crop&w=900&q=80",
-      description: "Flip 3D animated STEM & Chess cards, build combo streaks, and clear the grid in minimum moves.",
+      thumbnail:
+        "https://images.unsplash.com/photo-1611996575749-79a3a250f948?auto=format&fit=crop&w=900&q=80",
+      description:
+        "Flip 3D animated STEM & Chess cards, build combo streaks, and clear the grid in minimum moves.",
       rules: [
         "Match all symbol pairs before running out of combo momentum.",
         "Consecutive matches trigger 2x and 3x score multipliers!",
       ],
       playsCount: 89,
       scores: [
-        { user: elena._id, username: elena.username, score: 920, result: "completed", moves: 18, difficulty: "4x4", timeSeconds: 38 },
-        { user: sara._id, username: sara.username, score: 780, result: "completed", moves: 22, difficulty: "4x4", timeSeconds: 49 },
+        { userId: elena.id, username: elena.username, score: 920, result: "completed", moves: 18, difficulty: "4x4", timeSeconds: 38 },
+        { userId: sara.id, username: sara.username, score: 780, result: "completed", moves: 22, difficulty: "4x4", timeSeconds: 49 },
       ],
     },
     {
@@ -113,16 +129,18 @@ function buildGames(users) {
       difficulty: "Medium",
       xpReward: 50,
       gameUrl: "/games?play=math-blitz",
-      thumbnail: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
-      description: "60-second lightning mental arithmetic challenge with combo streaks and rising difficulty.",
+      thumbnail:
+        "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
+      description:
+        "60-second lightning mental arithmetic challenge with combo streaks and rising difficulty.",
       rules: [
         "Solve addition, subtraction, multiplication, and algebra expressions fast.",
         "Every 3 correct answers in a row increases your streak multiplier!",
       ],
       playsCount: 115,
       scores: [
-        { user: marcus._id, username: marcus.username, score: 1140, result: "completed", moves: 26, difficulty: "medium", timeSeconds: 60 },
-        { user: elena._id, username: elena.username, score: 980, result: "completed", moves: 22, difficulty: "medium", timeSeconds: 60 },
+        { userId: marcus.id, username: marcus.username, score: 1140, result: "completed", moves: 26, difficulty: "medium", timeSeconds: 60 },
+        { userId: elena.id, username: elena.username, score: 980, result: "completed", moves: 22, difficulty: "medium", timeSeconds: 60 },
       ],
     },
     {
@@ -133,15 +151,17 @@ function buildGames(users) {
       difficulty: "Medium",
       xpReward: 45,
       gameUrl: "/games?play=word-scramble",
-      thumbnail: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
-      description: "Unscramble programming, physics, and chess master terms against the clock with optional clues.",
+      thumbnail:
+        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+      description:
+        "Unscramble programming, physics, and chess master terms against the clock with optional clues.",
       rules: [
         "Unscramble 8 STEM & Chess vocabulary words.",
         "Use a hint if stuck, or solve pure for maximum bonus points.",
       ],
       playsCount: 64,
       scores: [
-        { user: sara._id, username: sara.username, score: 690, result: "completed", moves: 8, difficulty: "standard", timeSeconds: 74 },
+        { userId: sara.id, username: sara.username, score: 690, result: "completed", moves: 8, difficulty: "standard", timeSeconds: 74 },
       ],
     },
     {
@@ -152,15 +172,17 @@ function buildGames(users) {
       difficulty: "Medium",
       xpReward: 50,
       gameUrl: "/games?play=speed-typing",
-      thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
-      description: "Race through clean code snippets and science facts while tracking real-time WPM and accuracy.",
+      thumbnail:
+        "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+      description:
+        "Race through clean code snippets and science facts while tracking real-time WPM and accuracy.",
       rules: [
         "Type the highlighted prompt accurately with zero hesitation.",
         "Your final score combines WPM and accuracy percentage.",
       ],
       playsCount: 73,
       scores: [
-        { user: marcus._id, username: marcus.username, score: 860, result: "completed", moves: 1, difficulty: "code", timeSeconds: 32 },
+        { userId: marcus.id, username: marcus.username, score: 860, result: "completed", moves: 1, difficulty: "code", timeSeconds: 32 },
       ],
     },
     {
@@ -171,15 +193,17 @@ function buildGames(users) {
       difficulty: "Hard",
       xpReward: 60,
       gameUrl: "/games?play=logic-2048",
-      thumbnail: "https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&w=900&q=80",
-      description: "Slide and merge powers of 2 to reach 2048 — sharpen binary intuition while having fun!",
+      thumbnail:
+        "https://images.unsplash.com/photo-1509228468518-180dd4864904?auto=format&fit=crop&w=900&q=80",
+      description:
+        "Slide and merge powers of 2 to reach 2048 — sharpen binary intuition while having fun!",
       rules: [
         "Use Arrow Keys or on-screen directional buttons to slide all tiles.",
         "Matching numbers merge into the next power of 2.",
       ],
       playsCount: 98,
       scores: [
-        { user: astra._id, username: astra.username, score: 2480, result: "completed", moves: 145, difficulty: "classic", timeSeconds: 185 },
+        { userId: astra.id, username: astra.username, score: 2480, result: "completed", moves: 145, difficulty: "classic", timeSeconds: 185 },
       ],
     },
   ];
@@ -195,7 +219,7 @@ function buildQuizzes(users) {
       difficulty: "Medium",
       xpReward: 80,
       playsCount: 54,
-      author: astra._id,
+      authorId: astra.id,
       questions: [
         {
           prompt: "Which piece is the ONLY piece that can jump over other pieces on the chessboard?",
@@ -235,7 +259,7 @@ function buildQuizzes(users) {
       difficulty: "Medium",
       xpReward: 65,
       playsCount: 78,
-      author: marcus._id,
+      authorId: marcus.id,
       questions: [
         {
           prompt: "What is the worst-case time complexity of Binary Search on a sorted array of size n?",
@@ -264,7 +288,7 @@ function buildQuizzes(users) {
       difficulty: "Hard",
       xpReward: 90,
       playsCount: 41,
-      author: elena._id,
+      authorId: elena.id,
       questions: [
         {
           prompt: "The derivative of position x(t) with respect to time t represents:",
@@ -308,10 +332,11 @@ function buildVideos(users) {
       category: "Strategy",
       level: "Beginner",
       videoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=900&q=80",
-      author: astra._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=900&q=80",
+      authorId: astra.id,
       views: 3420,
-      likes: [elena._id, marcus._id, sara._id],
+      likeUserIds: [elena.id, marcus.id, sara.id],
       duration: 420,
       createdAt: new Date(now - 1 * hour),
     },
@@ -323,10 +348,11 @@ function buildVideos(users) {
       category: "Education",
       level: "Intermediate",
       videoUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
-      author: marcus._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=900&q=80",
+      authorId: marcus.id,
       views: 2842,
-      likes: [elena._id, sara._id],
+      likeUserIds: [elena.id, sara.id],
       duration: 600,
       createdAt: new Date(now - 3 * hour),
     },
@@ -338,10 +364,11 @@ function buildVideos(users) {
       category: "Education",
       level: "Beginner",
       videoUrl: "https://vjs.zencdn.net/v/oceans.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
-      author: elena._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=900&q=80",
+      authorId: elena.id,
       views: 2490,
-      likes: [marcus._id, sara._id],
+      likeUserIds: [marcus.id, sara.id],
       duration: 480,
       createdAt: new Date(now - 6 * hour),
     },
@@ -353,25 +380,27 @@ function buildVideos(users) {
       category: "Science",
       level: "Advanced",
       videoUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?auto=format&fit=crop&w=900&q=80",
-      author: elena._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?auto=format&fit=crop&w=900&q=80",
+      authorId: elena.id,
       views: 3120,
-      likes: [sara._id],
+      likeUserIds: [sara.id],
       duration: 540,
       createdAt: new Date(now - 14 * hour),
     },
     {
-      title: "REST APIs, JWT Auth & MongoDB Schema Design",
+      title: "REST APIs, JWT Auth & SQL Schema Design",
       description:
-        "Build clean Express + Mongoose backends with Joi validation, JWT auth, and Swagger documentation.",
+        "Build clean Express + Sequelize SQL backends with Joi validation, JWT auth, and Swagger documentation.",
       subject: "Computer Science",
       category: "Tech",
       level: "Intermediate",
       videoUrl: "https://www.w3schools.com/html/mov_bbb.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
-      author: marcus._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=900&q=80",
+      authorId: marcus.id,
       views: 4180,
-      likes: [elena._id, astra._id],
+      likeUserIds: [elena.id, astra.id],
       duration: 720,
       createdAt: new Date(now - 24 * hour),
     },
@@ -383,10 +412,11 @@ function buildVideos(users) {
       category: "Science",
       level: "Beginner",
       videoUrl: "https://www.w3schools.com/html/movie.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=900&q=80",
-      author: sara._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=900&q=80",
+      authorId: sara.id,
       views: 1165,
-      likes: [elena._id],
+      likeUserIds: [elena.id],
       duration: 390,
       createdAt: new Date(now - 36 * hour),
     },
@@ -402,60 +432,65 @@ function buildClips(users) {
     {
       caption: "3-move Checkmate trap every beginner must spot! #chess #playfuledu",
       videoUrl: "https://media.w3.org/2010/05/sintel/trailer.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=720&q=80",
-      owner: astra._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=720&q=80",
+      ownerId: astra.id,
       category: "Chess",
       tags: ["chess", "tactics", "strategy"],
       views: 4120,
-      likes: [elena._id, marcus._id, sara._id],
+      likeUserIds: [elena.id, marcus.id, sara.id],
       duration: 24,
       createdAt: new Date(now - 5 * min),
     },
     {
       caption: "CSS @keyframes trick for silky 60fps card animations #css #frontend",
       videoUrl: "https://media.w3.org/2010/05/bunny/trailer.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1587620962725-abab7fe55159?auto=format&fit=crop&w=720&q=80",
-      owner: marcus._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1587620962725-abab7fe55159?auto=format&fit=crop&w=720&q=80",
+      ownerId: marcus.id,
       category: "Tech",
       tags: ["css", "keyframes", "react"],
       views: 3420,
-      likes: [elena._id, sara._id],
+      likeUserIds: [elena.id, sara.id],
       duration: 22,
       createdAt: new Date(now - 15 * min),
     },
     {
       caption: "60-second Physics trick: why gyroscopes defy gravity! #science",
       videoUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?auto=format&fit=crop&w=720&q=80",
-      owner: elena._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1636466497217-26a8cbeaf0aa?auto=format&fit=crop&w=720&q=80",
+      ownerId: elena.id,
       category: "Science",
       tags: ["physics", "science"],
       views: 2890,
-      likes: [marcus._id],
+      likeUserIds: [marcus.id],
       duration: 18,
       createdAt: new Date(now - 30 * min),
     },
     {
       caption: "Visualizing Fourier transforms in 30 seconds #math #animation",
       videoUrl: "https://vjs.zencdn.net/v/oceans.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=720&q=80",
-      owner: elena._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=720&q=80",
+      ownerId: elena.id,
       category: "Education",
       tags: ["math", "fourier"],
       views: 5190,
-      likes: [marcus._id, sara._id],
+      likeUserIds: [marcus.id, sara.id],
       duration: 30,
       createdAt: new Date(now - 60 * min),
     },
     {
-      caption: "3 MongoDB indexing tips every backend dev should know #nodejs",
+      caption: "3 SQL indexing tips every backend dev should know #nodejs #sql",
       videoUrl: "https://www.w3schools.com/html/mov_bbb.mp4",
-      thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=720&q=80",
-      owner: marcus._id,
+      thumbnail:
+        "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=720&q=80",
+      ownerId: marcus.id,
       category: "Tech",
-      tags: ["mongodb", "backend"],
+      tags: ["sql", "postgres", "backend"],
       views: 1940,
-      likes: [sara._id],
+      likeUserIds: [sara.id],
       duration: 28,
       createdAt: new Date(now - 120 * min),
     },
@@ -464,9 +499,9 @@ function buildClips(users) {
 
 async function seedDatabase({ reset = false, onlyIfEmpty = true } = {}) {
   const [videoCount, gameCount, quizCount] = await Promise.all([
-    Video.countDocuments(),
-    Game.countDocuments(),
-    Quiz.countDocuments(),
+    Video.count(),
+    Game.count(),
+    Quiz.count(),
   ]);
 
   if (onlyIfEmpty && videoCount > 0 && gameCount > 0 && quizCount > 0 && !reset) {
@@ -474,63 +509,110 @@ async function seedDatabase({ reset = false, onlyIfEmpty = true } = {}) {
   }
 
   if (reset) {
-    await Promise.all([
-      SavedVideo.deleteMany({}),
-      Comment.deleteMany({}),
-      Clip.deleteMany({}),
-      Video.deleteMany({}),
-      Quiz.deleteMany({}),
-      Game.deleteMany({}),
-      User.deleteMany({}),
-    ]);
+    await VideoLike.destroy({ where: {} });
+    await ClipLike.destroy({ where: {} });
+    await ClipSave.destroy({ where: {} });
+    await SavedVideo.destroy({ where: {} });
+    await Comment.destroy({ where: {} });
+    await QuizQuestion.destroy({ where: {} });
+    await Quiz.destroy({ where: {} });
+    await GameScore.destroy({ where: {} });
+    await Game.destroy({ where: {} });
+    await Clip.destroy({ where: {} });
+    await Video.destroy({ where: {} });
+    await User.destroy({ where: {} });
   }
 
   const users = [];
   for (const userData of SAMPLE_USERS) {
-    let user = await User.findOne({ email: userData.email });
+    let user = await User.findOne({ where: { email: userData.email } });
     if (!user) {
       user = await User.create(userData);
     }
     users.push(user);
   }
 
-  let createdVideos = [];
-  if ((await Video.countDocuments()) === 0 || reset) {
-    createdVideos = await Video.insertMany(buildVideos(users));
+  const createdVideos = [];
+  if ((await Video.count()) === 0 || reset) {
+    for (const v of buildVideos(users)) {
+      const { likeUserIds = [], ...videoFields } = v;
+      const video = await Video.create(videoFields);
+      if (likeUserIds.length > 0) {
+        await VideoLike.bulkCreate(
+          likeUserIds.map((userId) => ({ videoId: video.id, userId }))
+        );
+      }
+      createdVideos.push(video);
+    }
   }
 
-  let createdClips = [];
-  if ((await Clip.countDocuments()) === 0 || reset) {
-    createdClips = await Clip.insertMany(buildClips(users));
+  const createdClips = [];
+  if ((await Clip.count()) === 0 || reset) {
+    for (const c of buildClips(users)) {
+      const { likeUserIds = [], ...clipFields } = c;
+      const clip = await Clip.create(clipFields);
+      if (likeUserIds.length > 0) {
+        await ClipLike.bulkCreate(
+          likeUserIds.map((userId) => ({ clipId: clip.id, userId }))
+        );
+      }
+      createdClips.push(clip);
+    }
   }
 
-  let createdQuizzes = [];
-  if ((await Quiz.countDocuments()) === 0 || reset) {
-    createdQuizzes = await Quiz.insertMany(buildQuizzes(users));
+  const createdQuizzes = [];
+  if ((await Quiz.count()) === 0 || reset) {
+    for (const q of buildQuizzes(users)) {
+      const { questions = [], ...quizFields } = q;
+      const quiz = await Quiz.create(quizFields);
+      if (questions.length > 0) {
+        await QuizQuestion.bulkCreate(
+          questions.map((item, orderIndex) => ({
+            quizId: quiz.id,
+            orderIndex,
+            ...item,
+          }))
+        );
+      }
+      createdQuizzes.push(quiz);
+    }
   }
 
-  let createdGames = [];
-  if ((await Game.countDocuments()) === 0 || reset) {
-    createdGames = await Game.insertMany(buildGames(users));
+  const createdGames = [];
+  if ((await Game.count()) === 0 || reset) {
+    for (const g of buildGames(users)) {
+      const { scores = [], ...gameFields } = g;
+      const game = await Game.create(gameFields);
+      if (scores.length > 0) {
+        await GameScore.bulkCreate(
+          scores.map((s) => ({
+            gameId: game.id,
+            ...s,
+          }))
+        );
+      }
+      createdGames.push(game);
+    }
   }
 
   const sara = users[2];
   if (sara && createdVideos.length >= 2) {
-    await SavedVideo.insertMany([
-      { user: sara._id, video: createdVideos[0]._id, notes: "Great chess opening checklist!" },
-      { user: sara._id, video: createdVideos[1]._id, notes: "Review before algorithms exam." },
+    await SavedVideo.bulkCreate([
+      { userId: sara.id, videoId: createdVideos[0].id, notes: "Great chess opening checklist!" },
+      { userId: sara.id, videoId: createdVideos[1].id, notes: "Review before algorithms exam." },
     ]).catch(() => {});
 
     await Comment.create({
       text: "This explanation clicked immediately! Going to try the Chess Arena next.",
-      user: sara._id,
-      video: createdVideos[0]._id,
+      userId: sara.id,
+      videoId: createdVideos[0].id,
       rating: 5,
     }).catch(() => {});
   }
 
   return {
     skipped: false,
+    dialect: getDialect(),
     usersCount: users.length,
     videosCount: createdVideos.length,
     clipsCount: createdClips.length,
@@ -544,7 +626,7 @@ if (require.main === module) {
     try {
       await connectDB();
       const result = await seedDatabase({ reset: true, onlyIfEmpty: false });
-      console.log("playfulEdu MongoDB seed complete:", result);
+      console.log("playfulEdu SQL seed complete:", result);
       await disconnectDB();
       process.exit(0);
     } catch (error) {

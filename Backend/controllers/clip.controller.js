@@ -1,22 +1,39 @@
-const { Clip, Comment, User } = require("../models");
+const { Op, Sequelize } = require("sequelize");
+const { Clip, ClipLike, ClipSave, Comment, User } = require("../models");
 const {
   validateClipCreate,
   validateClipUpdate,
   validateClipQuery,
 } = require("../validation/clipValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { AUTHOR_SELECT, sendSafeError, escapeRegex } = require("../utils/controllerHelpers");
+const {
+  AUTHOR_ATTRIBUTES,
+  sendSafeError,
+  lowerLike,
+  lowerEquals,
+  awardUserProgress,
+} = require("../utils/controllerHelpers");
+
+const CLIP_INCLUDE = [
+  { model: User, as: "owner", attributes: AUTHOR_ATTRIBUTES },
+  { model: ClipLike, as: "clipLikes", attributes: ["userId"] },
+  { model: ClipSave, as: "clipSaves", attributes: ["userId"] },
+];
 
 function formatClip(doc, currentUserId = null) {
   const plain = typeof doc.toJSON === "function" ? doc.toJSON() : { ...doc };
-  const likesArr = Array.isArray(plain.likes) ? plain.likes : [];
-  const savesArr = Array.isArray(plain.saves) ? plain.saves : [];
+  const likesArr = Array.isArray(plain.clipLikes) ? plain.clipLikes : [];
+  const savesArr = Array.isArray(plain.clipSaves) ? plain.clipSaves : [];
   plain.likesCount = likesArr.length;
   plain.savesCount = savesArr.length;
-  plain.isLiked = currentUserId ? likesArr.some((id) => String(id) === String(currentUserId)) : false;
-  plain.isSaved = currentUserId ? savesArr.some((id) => String(id) === String(currentUserId)) : false;
-  delete plain.likes;
-  delete plain.saves;
+  plain.isLiked = currentUserId
+    ? likesArr.some((item) => String(item.userId) === String(currentUserId))
+    : false;
+  plain.isSaved = currentUserId
+    ? savesArr.some((item) => String(item.userId) === String(currentUserId))
+    : false;
+  delete plain.clipLikes;
+  delete plain.clipSaves;
   return plain;
 }
 
@@ -34,15 +51,13 @@ exports.createClip = async (req, res) => {
       duration: req.body.duration ?? null,
       category: req.body.category ? req.body.category.trim() : "Education",
       tags: Array.isArray(req.body.tags) ? req.body.tags : [],
-      owner: req.user._id,
+      ownerId: req.user.id,
     });
 
-    await User.findByIdAndUpdate(req.user._id, {
-      $inc: { xp: 15 },
-    });
+    await awardUserProgress(User, req.user.id, { xpDelta: 15 });
 
-    const created = await Clip.findById(clip._id).populate("owner", AUTHOR_SELECT);
-    return res.status(201).json({ clip: formatClip(created, req.user._id) });
+    const created = await Clip.findByPk(clip.id, { include: CLIP_INCLUDE });
+    return res.status(201).json({ clip: formatClip(created, req.user.id) });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -56,43 +71,74 @@ exports.getClips = async (req, res) => {
 
   try {
     const { search, query, category, owner, sort, page, limit } = value;
-    const filter = {};
+    const conditions = [];
     const searchTerm = (search || query || "").trim();
 
     if (searchTerm) {
-      const regex = new RegExp(escapeRegex(searchTerm), "i");
-      filter.$or = [{ caption: regex }, { category: regex }, { tags: regex }];
+      conditions.push({
+        [Op.or]: [
+          lowerLike("Clip.caption", searchTerm),
+          lowerLike("Clip.category", searchTerm),
+          Sequelize.where(Sequelize.fn("LOWER", Sequelize.cast(Sequelize.col("Clip.tags"), "TEXT")), {
+            [Op.like]: `%${searchTerm.toLowerCase()}%`,
+          }),
+        ],
+      });
     }
     if (category && category.trim() && category.toLowerCase() !== "all") {
-      filter.category = new RegExp(`^${escapeRegex(category.trim())}$`, "i");
+      conditions.push(lowerEquals("Clip.category", category));
     }
     if (owner) {
-      filter.owner = owner;
+      conditions.push({ ownerId: Number(owner) });
     }
 
-    const sortObj = sort === "views" ? { views: -1, createdAt: -1 } : { createdAt: -1 };
-    const skip = (page - 1) * limit;
+    const where = conditions.length > 0 ? { [Op.and]: conditions } : {};
+    const order =
+      sort === "views"
+        ? [
+            ["views", "DESC"],
+            ["createdAt", "DESC"],
+          ]
+        : sort === "likes"
+          ? [
+              [
+                Sequelize.literal(
+                  '(SELECT COUNT(*) FROM "clip_likes" WHERE "clip_likes"."clipId" = "Clip"."id")'
+                ),
+                "DESC",
+              ],
+              ["views", "DESC"],
+              ["createdAt", "DESC"],
+            ]
+          : [["createdAt", "DESC"]];
+    const offset = (page - 1) * limit;
 
-    const [total, rows] = await Promise.all([
-      Clip.countDocuments(filter),
-      Clip.find(filter)
-        .populate("owner", AUTHOR_SELECT)
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limit),
-    ]);
+    const { count: total, rows } = await Clip.findAndCountAll({
+      where,
+      include: CLIP_INCLUDE,
+      distinct: true,
+      order,
+      offset,
+      limit,
+    });
 
-    const currentUserId = req.user ? req.user._id : null;
-    const clipIds = rows.map((r) => r._id);
-    const commentCounts = await Comment.aggregate([
-      { $match: { clip: { $in: clipIds } } },
-      { $group: { _id: "$clip", count: { $sum: 1 } } },
-    ]);
-    const countMap = new Map(commentCounts.map((c) => [String(c._id), c.count]));
+    const currentUserId = req.user ? req.user.id : null;
+    const clipIds = rows.map((r) => r.id);
+
+    let countMap = new Map();
+    if (clipIds.length > 0) {
+      const commentCounts = await Comment.findAll({
+        attributes: ["clipId", [Sequelize.fn("COUNT", Sequelize.col("id")), "count"]],
+        where: { clipId: { [Op.in]: clipIds } },
+        group: ["clipId"],
+        raw: true,
+      });
+      countMap = new Map(commentCounts.map((c) => [String(c.clipId), Number(c.count)]));
+    }
 
     const clips = rows.map((row) => {
       const formatted = formatClip(row, currentUserId);
-      formatted.commentsCount = countMap.get(String(formatted._id)) || 0;
+      formatted.commentsCount = countMap.get(String(formatted.id)) || 0;
       return formatted;
     });
 
@@ -120,12 +166,12 @@ exports.getClipById = async (req, res) => {
   }
 
   try {
-    const clip = await Clip.findById(req.params.id).populate("owner", AUTHOR_SELECT);
+    const clip = await Clip.findByPk(req.params.id, { include: CLIP_INCLUDE });
     if (!clip) {
       return res.status(404).json({ message: "Clip not found." });
     }
-    const commentsCount = await Comment.countDocuments({ clip: clip._id });
-    const formatted = formatClip(clip, req.user ? req.user._id : null);
+    const commentsCount = await Comment.count({ where: { clipId: clip.id } });
+    const formatted = formatClip(clip, req.user ? req.user.id : null);
     formatted.commentsCount = commentsCount;
     return res.status(200).json({ clip: formatted });
   } catch (err) {
@@ -144,19 +190,25 @@ exports.updateClip = async (req, res) => {
   }
 
   try {
-    const clip = await Clip.findById(req.params.id);
+    const clip = await Clip.findByPk(req.params.id);
     if (!clip) {
       return res.status(404).json({ message: "Clip not found." });
     }
-    if (clip.owner.toString() !== req.user._id.toString()) {
+    if (String(clip.ownerId) !== String(req.user.id)) {
       return res.status(403).json({ message: "Only the clip owner can update this clip." });
     }
 
-    clip.set(req.body);
+    const allowedFields = ["videoUrl", "thumbnail", "caption", "duration", "category", "tags"];
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        clip[field] =
+          typeof req.body[field] === "string" ? req.body[field].trim() : req.body[field];
+      }
+    }
     await clip.save();
-    await clip.populate("owner", AUTHOR_SELECT);
 
-    return res.status(200).json({ clip: formatClip(clip, req.user._id) });
+    const updated = await Clip.findByPk(clip.id, { include: CLIP_INCLUDE });
+    return res.status(200).json({ clip: formatClip(updated, req.user.id) });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -169,19 +221,16 @@ exports.deleteClip = async (req, res) => {
   }
 
   try {
-    const clip = await Clip.findById(req.params.id);
+    const clip = await Clip.findByPk(req.params.id);
     if (!clip) {
       return res.status(404).json({ message: "Clip not found." });
     }
     const isMod = req.user.role === "admin" || req.user.role === "superadmin";
-    if (clip.owner.toString() !== req.user._id.toString() && !isMod) {
+    if (String(clip.ownerId) !== String(req.user.id) && !isMod) {
       return res.status(403).json({ message: "Only the clip owner can delete this clip." });
     }
 
-    await Promise.all([
-      Clip.deleteOne({ _id: clip._id }),
-      Comment.deleteMany({ clip: clip._id }),
-    ]);
+    await clip.destroy();
     return res.status(200).json({ message: "Clip deleted successfully." });
   } catch (err) {
     return sendSafeError(res, err);
@@ -195,21 +244,23 @@ exports.toggleClipLike = async (req, res) => {
   }
 
   try {
-    const clip = await Clip.findById(req.params.id);
+    const clip = await Clip.findByPk(req.params.id);
     if (!clip) return res.status(404).json({ message: "Clip not found." });
 
-    const userId = req.user._id.toString();
-    const alreadyLiked = clip.likes.some((id) => id.toString() === userId);
-    if (alreadyLiked) {
-      clip.likes = clip.likes.filter((id) => id.toString() !== userId);
+    const existingLike = await ClipLike.findOne({
+      where: { clipId: clip.id, userId: req.user.id },
+    });
+    const alreadyLiked = Boolean(existingLike);
+    if (existingLike) {
+      await existingLike.destroy();
     } else {
-      clip.likes.push(req.user._id);
+      await ClipLike.create({ clipId: clip.id, userId: req.user.id });
     }
-    await clip.save();
 
+    const likesCount = await ClipLike.count({ where: { clipId: clip.id } });
     return res.status(alreadyLiked ? 200 : 201).json({
       liked: !alreadyLiked,
-      likesCount: clip.likes.length,
+      likesCount,
     });
   } catch (err) {
     return sendSafeError(res, err);
@@ -223,21 +274,23 @@ exports.toggleClipSave = async (req, res) => {
   }
 
   try {
-    const clip = await Clip.findById(req.params.id);
+    const clip = await Clip.findByPk(req.params.id);
     if (!clip) return res.status(404).json({ message: "Clip not found." });
 
-    const userId = req.user._id.toString();
-    const alreadySaved = clip.saves.some((id) => id.toString() === userId);
-    if (alreadySaved) {
-      clip.saves = clip.saves.filter((id) => id.toString() !== userId);
+    const existingSave = await ClipSave.findOne({
+      where: { clipId: clip.id, userId: req.user.id },
+    });
+    const alreadySaved = Boolean(existingSave);
+    if (existingSave) {
+      await existingSave.destroy();
     } else {
-      clip.saves.push(req.user._id);
+      await ClipSave.create({ clipId: clip.id, userId: req.user.id });
     }
-    await clip.save();
 
+    const savesCount = await ClipSave.count({ where: { clipId: clip.id } });
     return res.status(alreadySaved ? 200 : 201).json({
       saved: !alreadySaved,
-      savesCount: clip.saves.length,
+      savesCount,
     });
   } catch (err) {
     return sendSafeError(res, err);
@@ -249,13 +302,12 @@ exports.incrementClipView = async (req, res) => {
   if (error) return res.status(400).json({ message: error.details[0].message });
 
   try {
-    const clip = await Clip.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { views: 1 } },
-      { returnDocument: "after" }
-    );
-    if (!clip) return res.status(404).json({ message: "Clip not found." });
-    return res.status(200).json({ views: clip.views });
+    const existing = await Clip.findByPk(req.params.id);
+    if (!existing) return res.status(404).json({ message: "Clip not found." });
+
+    await Clip.increment("views", { by: 1, where: { id: existing.id } });
+    const updated = await Clip.findByPk(existing.id);
+    return res.status(200).json({ views: updated.views });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -266,13 +318,12 @@ exports.incrementClipShare = async (req, res) => {
   if (error) return res.status(400).json({ message: error.details[0].message });
 
   try {
-    const clip = await Clip.findByIdAndUpdate(
-      req.params.id,
-      { $inc: { shares: 1 } },
-      { returnDocument: "after" }
-    );
-    if (!clip) return res.status(404).json({ message: "Clip not found." });
-    return res.status(200).json({ shares: clip.shares });
+    const existing = await Clip.findByPk(req.params.id);
+    if (!existing) return res.status(404).json({ message: "Clip not found." });
+
+    await Clip.increment("shares", { by: 1, where: { id: existing.id } });
+    const updated = await Clip.findByPk(existing.id);
+    return res.status(200).json({ shares: updated.shares });
   } catch (err) {
     return sendSafeError(res, err);
   }

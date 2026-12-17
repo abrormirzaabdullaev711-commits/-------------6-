@@ -1,6 +1,11 @@
+const { Op } = require("sequelize");
 const { User, Video, Clip } = require("../models");
 const { signToken } = require("../utils/jwt");
-const { sendSafeError, escapeRegex, USER_SUMMARY_SELECT } = require("../utils/controllerHelpers");
+const {
+  sendSafeError,
+  lowerLike,
+  USER_SUMMARY_ATTRIBUTES,
+} = require("../utils/controllerHelpers");
 const {
   validateRegister,
   validateLogin,
@@ -25,7 +30,11 @@ exports.register = async (req, res) => {
     const email = req.body.email.trim().toLowerCase();
     const username = req.body.username.trim();
 
-    const existing = await User.findOne({ $or: [{ email }, { username }] });
+    const existing = await User.findOne({
+      where: {
+        [Op.or]: [{ email }, { username }],
+      },
+    });
     if (existing) {
       const field = existing.email === email ? "Email" : "Username";
       return res.status(409).json({ message: `${field} is already in use.` });
@@ -65,7 +74,7 @@ exports.login = async (req, res) => {
 
   try {
     const email = req.body.email.trim().toLowerCase();
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.scope("withPassword").findOne({ where: { email } });
 
     if (!user) {
       return res.status(401).json({ message: "Invalid email or password." });
@@ -100,7 +109,13 @@ exports.getMe = async (req, res) => {
 
 exports.getUsers = async (req, res) => {
   try {
-    const users = await User.find().select(USER_SUMMARY_SELECT).sort({ xp: -1, createdAt: -1 });
+    const users = await User.findAll({
+      attributes: USER_SUMMARY_ATTRIBUTES,
+      order: [
+        ["xp", "DESC"],
+        ["createdAt", "DESC"],
+      ],
+    });
     return res.status(200).json({ users });
   } catch (err) {
     return sendSafeError(res, err);
@@ -109,12 +124,23 @@ exports.getUsers = async (req, res) => {
 
 exports.getLeaderboard = async (req, res) => {
   try {
-    const sortBy = req.query.sort === "chess" ? { chessRating: -1, xp: -1 } : { xp: -1, chessRating: -1 };
+    const order =
+      req.query.sort === "chess"
+        ? [
+            ["chessRating", "DESC"],
+            ["xp", "DESC"],
+          ]
+        : [
+            ["xp", "DESC"],
+            ["chessRating", "DESC"],
+          ];
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
-    const leaders = await User.find({ isBanned: false })
-      .select(USER_SUMMARY_SELECT)
-      .sort(sortBy)
-      .limit(limit);
+    const leaders = await User.findAll({
+      where: { isBanned: false },
+      attributes: USER_SUMMARY_ATTRIBUTES,
+      order,
+      limit,
+    });
     return res.status(200).json({ leaders });
   } catch (err) {
     return sendSafeError(res, err);
@@ -128,10 +154,16 @@ exports.searchUsers = async (req, res) => {
   }
 
   try {
-    const regex = new RegExp(escapeRegex(value.query), "i");
-    const users = await User.find({
-      $or: [{ name: regex }, { username: regex }, { bio: regex }],
-    }).select(USER_SUMMARY_SELECT);
+    const users = await User.findAll({
+      where: {
+        [Op.or]: [
+          lowerLike("User.name", value.query),
+          lowerLike("User.username", value.query),
+          lowerLike("User.bio", value.query),
+        ],
+      },
+      attributes: USER_SUMMARY_ATTRIBUTES,
+    });
 
     return res.status(200).json({ users });
   } catch (err) {
@@ -146,14 +178,16 @@ exports.getUserById = async (req, res) => {
   }
 
   try {
-    const user = await User.findById(req.params.id).select(USER_SUMMARY_SELECT);
+    const user = await User.findByPk(req.params.id, {
+      attributes: USER_SUMMARY_ATTRIBUTES,
+    });
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
 
     const [videosCount, clipsCount] = await Promise.all([
-      Video.countDocuments({ author: user._id }),
-      Clip.countDocuments({ owner: user._id }),
+      Video.count({ where: { authorId: user.id } }),
+      Clip.count({ where: { ownerId: user.id } }),
     ]);
 
     return res.status(200).json({
@@ -180,29 +214,38 @@ exports.updateUser = async (req, res) => {
   }
 
   try {
-    const isOwner = req.user._id.toString() === req.params.id;
+    const isOwner = String(req.user.id) === String(req.params.id);
     const isAdmin = req.user.role === "admin" || req.user.role === "superadmin";
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ message: "You can only update your own profile." });
     }
 
-    const user = await User.findById(req.params.id);
+    const user = await User.findByPk(req.params.id);
     if (!user) {
       return res.status(404).json({ message: "User not found." });
     }
 
     if (req.body.email) {
       const normalized = req.body.email.trim().toLowerCase();
-      const dup = await User.findOne({ email: normalized, _id: { $ne: user._id } });
+      const dup = await User.findOne({
+        where: { email: normalized, id: { [Op.ne]: user.id } },
+      });
       if (dup) return res.status(409).json({ message: "Email is already in use." });
     }
 
     if (req.body.username) {
-      const dupUser = await User.findOne({ username: req.body.username.trim(), _id: { $ne: user._id } });
+      const dupUser = await User.findOne({
+        where: { username: req.body.username.trim(), id: { [Op.ne]: user.id } },
+      });
       if (dupUser) return res.status(409).json({ message: "Username is already in use." });
     }
 
-    user.set(req.body);
+    const allowedFields = ["name", "username", "email", "password", "profileImage", "bio"];
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        user[field] = req.body[field];
+      }
+    }
     await user.save();
 
     return res.status(200).json({ user: user.toJSON() });
@@ -218,14 +261,14 @@ exports.deleteUser = async (req, res) => {
   }
 
   try {
-    const isOwner = req.user._id.toString() === req.params.id;
+    const isOwner = String(req.user.id) === String(req.params.id);
     const isAdmin = req.user.role === "admin" || req.user.role === "superadmin";
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ message: "Forbidden: cannot delete another user." });
     }
 
-    const deleted = await User.findByIdAndDelete(req.params.id);
-    if (!deleted) {
+    const deletedCount = await User.destroy({ where: { id: req.params.id } });
+    if (!deletedCount) {
       return res.status(404).json({ message: "User not found." });
     }
     return res.status(200).json({ message: "User deleted successfully." });

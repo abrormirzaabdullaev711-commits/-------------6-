@@ -7,24 +7,26 @@ exports.notFound = (req, res) => {
 exports.errorHandler = (err, req, res, next) => {
   const isProd = process.env.NODE_ENV === "production";
 
-  if (err.code === 11000) {
-    const fields = Object.keys(err.keyPattern || err.keyValue || {});
+  if (err.name === "SequelizeUniqueConstraintError") {
+    const fields = (err.errors || []).map((e) => e.path).filter(Boolean);
     const fieldLabel = fields.length > 0 ? fields.join(", ") : "resource";
     return res.status(409).json({
       message: `Duplicate value for ${fieldLabel}`,
     });
   }
 
-  if (err.name === "ValidationError") {
-    const messages = Object.values(err.errors || {}).map((e) => e.message);
+  if (err.name === "SequelizeValidationError" || err.name === "ValidationError") {
+    const messages = Array.isArray(err.errors)
+      ? err.errors.map((e) => e.message)
+      : Object.values(err.errors || {}).map((e) => e.message);
     return res.status(400).json({
       message: messages.join(", ") || "Validation error",
     });
   }
 
-  if (err.name === "CastError") {
+  if (err.name === "SequelizeForeignKeyConstraintError") {
     return res.status(400).json({
-      message: `Invalid ${err.path || "ID"} format.`,
+      message: "Referenced resource does not exist.",
     });
   }
 

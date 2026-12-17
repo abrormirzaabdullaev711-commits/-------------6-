@@ -14,7 +14,7 @@ exports.authenticate = async (req, res, next) => {
     }
 
     const decoded = verifyToken(token);
-    const user = await User.findById(decoded.id);
+    const user = await User.findByPk(decoded.id);
     if (!user) {
       return res.status(401).json({ message: "User no longer exists." });
     }
@@ -47,7 +47,7 @@ exports.optionalAuthenticate = async (req, res, next) => {
     if (!token) return next();
 
     const decoded = verifyToken(token);
-    const user = await User.findById(decoded.id);
+    const user = await User.findByPk(decoded.id);
     if (user && !user.isBanned) {
       req.user = user;
     }

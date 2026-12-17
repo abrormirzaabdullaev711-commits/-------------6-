@@ -1,9 +1,13 @@
 const Joi = require("joi");
 
-const objectIdSchema = Joi.string()
-  .trim()
-  .pattern(/^[0-9a-fA-F]{24}$/)
-  .message("Invalid MongoDB ObjectId format.");
+const idSchema = Joi.alternatives()
+  .try(
+    Joi.number().integer().positive(),
+    Joi.string().trim().pattern(/^[1-9]\d*$/)
+  )
+  .messages({
+    "alternatives.match": "Invalid SQL record ID format.",
+  });
 
 const urlStringSchema = Joi.string().trim().min(1).max(1000);
 
@@ -32,14 +36,15 @@ const loginSchema = Joi.object({
 });
 
 const idParamSchema = Joi.object({
-  id: objectIdSchema.required(),
+  id: idSchema.required(),
 });
 
 const searchQuerySchema = Joi.object({
   query: Joi.string().trim().min(1).max(100).required(),
 });
 
-exports.objectIdSchema = objectIdSchema;
+exports.idSchema = idSchema;
+exports.objectIdSchema = idSchema;
 exports.urlStringSchema = urlStringSchema;
 exports.validateRegister = (data) => registerSchema.validate(data);
 exports.validateLogin = (data) => loginSchema.validate(data);

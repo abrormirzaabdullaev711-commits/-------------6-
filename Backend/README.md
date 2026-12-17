@@ -1,22 +1,18 @@
-# Vibe Backend API
+# playfulEdu Backend API (SQL + Sequelize)
 
-Social media platform backend built with **Node.js**, **Express.js**, **PostgreSQL**, **Sequelize ORM**, **Joi**, **JWT**, **bcryptjs**, and **Socket.IO**.
+Interactive learning, educational videos, short study clips, quizzes, and chess/brain games backend built with **Node.js**, **Express 5**, **Sequelize ORM**, **PostgreSQL** (with automatic **SQLite** fallback in development/test), **Joi**, **JWT**, **bcryptjs**, and **Swagger**.
 
 ## Project Structure
 
 ```text
 Backend/
 ├── config/
-│   └── database.js
+│   └── db.js
 ├── controllers/
-│   ├── auth.controller.js
+│   ├── clip.controller.js
 │   ├── comment.controller.js
-│   ├── conversation.controller.js
-│   ├── follow.controller.js
 │   ├── game.controller.js
-│   ├── message.controller.js
-│   ├── notification.controller.js
-│   ├── post.controller.js
+│   ├── quiz.controller.js
 │   ├── savedVideo.controller.js
 │   ├── user.controller.js
 │   └── video.controller.js
@@ -26,35 +22,30 @@ Backend/
 ├── models/
 │   ├── index.js
 │   ├── user.model.js
-│   ├── video.model.js
-│   ├── post.model.js
-│   ├── comment.model.js
+│   ├── video.model.js        (Video + VideoLike)
+│   ├── clip.model.js         (Clip + ClipLike + ClipSave)
 │   ├── savedVideo.model.js
-│   ├── follow.model.js
-│   ├── conversation.model.js
-│   ├── conversationParticipant.model.js
-│   ├── message.model.js
-│   ├── game.model.js
-│   └── notification.model.js
+│   ├── comment.model.js
+│   ├── quiz.model.js         (Quiz + QuizQuestion)
+│   └── game.model.js         (Game + GameScore)
 ├── routes/
-│   ├── authRoute.js
 │   ├── userRoute.js
 │   ├── videoRoute.js
-│   ├── postRoute.js
-│   ├── commentRoute.js
+│   ├── clipRoute.js
 │   ├── savedVideoRoute.js
-│   ├── followRoute.js
-│   ├── conversationRoute.js
-│   ├── messageRoute.js
-│   ├── gameRoute.js
-│   └── notificationRoute.js
-├── validation/
-│   ├── userValidation.js
-│   ├── videoValidation.js
-│   ├── postValidation.js
-│   └── commentValidation.js
+│   ├── commentRoute.js
+│   ├── quizRoute.js
+│   └── gameRoute.js
+├── swagger/
+│   └── swagger.js
 ├── tests/
-│   └── vibe.test.js
+│   └── playfuledu.test.js
+├── utils/
+│   ├── controllerHelpers.js
+│   ├── jwt.js
+│   └── seed.js
+├── validation/
+│   └── ...
 ├── .env.example
 └── server.js
 ```
@@ -66,35 +57,23 @@ Backend/
    npm install
    ```
 
-2. Create a PostgreSQL database (for example `vibe_db`):
+2. Create a PostgreSQL database (optional in development — if PostgreSQL is not reachable, the server automatically falls back to SQLite at `Backend/data/playfuledu.sqlite`):
    ```sql
-   CREATE DATABASE vibe_db;
+   CREATE DATABASE playfuledu;
    ```
 
-3. Copy `.env.example` to `.env` and fill in your PostgreSQL credentials:
+3. Copy `.env.example` to `.env` and fill in your PostgreSQL credentials (or `DATABASE_URL`).
+
+4. Seed sample data (optional, `server.js` also seeds automatically when tables are empty):
    ```bash
-   cp .env.example .env
+   npm run seed
    ```
 
-4. Start the server:
+5. Start the server:
    - Development: `npm run dev`
    - Production: `npm start`
 
-5. Run tests:
+6. Run tests:
    ```bash
    npm test
    ```
-
-## Main API Endpoints
-
-- **Auth**: `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`
-- **Users**: `GET /api/users/search?query=`, `POST /api/users`, `GET /api/users`, `GET /api/users/:id`, `PATCH /api/users/:id`, `DELETE /api/users/:id`
-- **Videos**: `POST /api/videos`, `GET /api/videos`, `GET /api/videos/:id`, `PATCH /api/videos/:id`, `DELETE /api/videos/:id`
-- **Posts**: `POST /api/posts`, `GET /api/posts`, `GET /api/posts/:id`, `PATCH /api/posts/:id`, `DELETE /api/posts/:id`
-- **Comments**: `POST /api/comments`, `GET /api/comments`, `GET /api/comments/:id`, `PATCH /api/comments/:id`, `DELETE /api/comments/:id`
-- **Saved Videos**: `POST /api/savedVideos`, `GET /api/savedVideos`, `DELETE /api/savedVideos/:id`
-- **Follow System**: `POST /api/follow/:userId`, `DELETE /api/follow/:userId`, `GET /api/followers/:userId`, `GET /api/following/:userId`
-- **Messenger**: `POST /api/conversations`, `GET /api/conversations`, `GET /api/conversations/:id`, `POST /api/messages`, `GET /api/messages/:conversationId`, `PATCH /api/messages/:id/read`, `DELETE /api/messages/:id`
-- **Games**: `POST /api/games`, `GET /api/games`, `GET /api/games/:id`, `PATCH /api/games/:id`, `DELETE /api/games/:id`
-- **Notifications**: `GET /api/notifications`, `PATCH /api/notifications/:id/read`, `DELETE /api/notifications/:id`
-- **Health Check**: `GET /api/health`

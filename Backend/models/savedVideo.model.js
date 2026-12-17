@@ -1,45 +1,68 @@
-const mongoose = require("mongoose");
+const { Model, DataTypes } = require("sequelize");
 
-const savedVideoSchema = new mongoose.Schema(
-  {
-    user: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-      index: true,
-    },
-    video: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Video",
-      default: null,
-    },
-    clip: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Clip",
-      default: null,
-    },
-    notes: {
-      type: String,
-      trim: true,
-      maxlength: 500,
-      default: "",
-    },
-  },
-  {
-    timestamps: true,
-    versionKey: false,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
+class SavedVideo extends Model {
+  get _id() {
+    return this.id;
   }
-);
 
-savedVideoSchema.index(
-  { user: 1, video: 1 },
-  { unique: true, partialFilterExpression: { video: { $type: "objectId" } } }
-);
-savedVideoSchema.index(
-  { user: 1, clip: 1 },
-  { unique: true, partialFilterExpression: { clip: { $type: "objectId" } } }
-);
+  toJSON() {
+    const values = { ...this.get({ plain: true }) };
+    if (values.id !== undefined) {
+      values._id = values.id;
+    }
+    values.user = values.userId;
+    return values;
+  }
+}
 
-module.exports = mongoose.model("SavedVideo", savedVideoSchema);
+function initSavedVideoModel(sequelize) {
+  SavedVideo.init(
+    {
+      id: {
+        type: DataTypes.INTEGER,
+        autoIncrement: true,
+        primaryKey: true,
+      },
+      userId: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "CASCADE",
+      },
+      videoId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        references: { model: "videos", key: "id" },
+        onDelete: "CASCADE",
+      },
+      clipId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+        defaultValue: null,
+        references: { model: "clips", key: "id" },
+        onDelete: "CASCADE",
+      },
+      notes: {
+        type: DataTypes.STRING(500),
+        allowNull: false,
+        defaultValue: "",
+      },
+    },
+    {
+      sequelize,
+      modelName: "SavedVideo",
+      tableName: "saved_videos",
+      timestamps: true,
+      indexes: [
+        { fields: ["userId"] },
+        { unique: true, fields: ["userId", "videoId"] },
+        { unique: true, fields: ["userId", "clipId"] },
+      ],
+    }
+  );
+
+  return SavedVideo;
+}
+
+module.exports = { SavedVideo, initSavedVideoModel };

@@ -1,4 +1,5 @@
-const { Quiz, User } = require("../models");
+const { Op } = require("sequelize");
+const { sequelize, Quiz, QuizQuestion, User } = require("../models");
 const {
   validateQuizCreate,
   validateQuizUpdate,
@@ -6,7 +7,23 @@ const {
   validateQuizQuery,
 } = require("../validation/quizValidation");
 const { validateIdParam } = require("../validation/userValidation");
-const { AUTHOR_SELECT, sendSafeError, escapeRegex } = require("../utils/controllerHelpers");
+const {
+  AUTHOR_ATTRIBUTES,
+  sendSafeError,
+  lowerLike,
+  lowerEquals,
+  awardUserProgress,
+} = require("../utils/controllerHelpers");
+
+const QUIZ_INCLUDE = [
+  { model: User, as: "author", attributes: AUTHOR_ATTRIBUTES },
+  {
+    model: QuizQuestion,
+    as: "questions",
+    separate: true,
+    order: [["orderIndex", "ASC"]],
+  },
+];
 
 exports.createQuiz = async (req, res) => {
   const { error } = validateQuizCreate(req.body);
@@ -15,22 +32,40 @@ exports.createQuiz = async (req, res) => {
   }
 
   try {
-    const quiz = await Quiz.create({
-      title: req.body.title.trim(),
-      description: req.body.description ? req.body.description.trim() : "",
-      subject: req.body.subject.trim(),
-      difficulty: req.body.difficulty || "Medium",
-      xpReward: req.body.xpReward || 50,
-      questions: req.body.questions,
-      author: req.user._id,
+    const createdQuiz = await sequelize.transaction(async (transaction) => {
+      const quiz = await Quiz.create(
+        {
+          title: req.body.title.trim(),
+          description: req.body.description ? req.body.description.trim() : "",
+          subject: req.body.subject.trim(),
+          difficulty: req.body.difficulty || "Medium",
+          xpReward: req.body.xpReward || 50,
+          authorId: req.user.id,
+        },
+        { transaction }
+      );
+
+      const questionRows = req.body.questions.map((q, index) => ({
+        quizId: quiz.id,
+        orderIndex: index,
+        prompt: q.prompt.trim(),
+        options: q.options.map((opt) => opt.trim()),
+        correctIndex: q.correctIndex,
+        explanation: q.explanation ? q.explanation.trim() : "",
+      }));
+
+      await QuizQuestion.bulkCreate(questionRows, { transaction });
+
+      await awardUserProgress(User, req.user.id, {
+        xpDelta: 25,
+        addBadge: "Quiz Architect",
+        transaction,
+      });
+
+      return quiz;
     });
 
-    await User.findByIdAndUpdate(req.user._id, {
-      $inc: { xp: 25 },
-      $addToSet: { badges: "Quiz Architect" },
-    });
-
-    const populated = await Quiz.findById(quiz._id).populate("author", AUTHOR_SELECT);
+    const populated = await Quiz.findByPk(createdQuiz.id, { include: QUIZ_INCLUDE });
     return res.status(201).json({ quiz: populated });
   } catch (err) {
     return sendSafeError(res, err);
@@ -44,22 +79,30 @@ exports.getQuizzes = async (req, res) => {
   }
 
   try {
-    const filter = {};
+    const conditions = [];
     const searchTerm = (value.search || value.query || "").trim();
     if (searchTerm) {
-      const regex = new RegExp(escapeRegex(searchTerm), "i");
-      filter.$or = [{ title: regex }, { description: regex }, { subject: regex }];
+      conditions.push({
+        [Op.or]: [
+          lowerLike("Quiz.title", searchTerm),
+          lowerLike("Quiz.description", searchTerm),
+          lowerLike("Quiz.subject", searchTerm),
+        ],
+      });
     }
     if (value.subject && value.subject.trim() && value.subject.toLowerCase() !== "all") {
-      filter.subject = new RegExp(`^${escapeRegex(value.subject.trim())}$`, "i");
+      conditions.push(lowerEquals("Quiz.subject", value.subject));
     }
     if (value.difficulty && value.difficulty !== "All") {
-      filter.difficulty = value.difficulty;
+      conditions.push({ difficulty: value.difficulty });
     }
 
-    const quizzes = await Quiz.find(filter)
-      .populate("author", AUTHOR_SELECT)
-      .sort({ createdAt: -1 });
+    const where = conditions.length > 0 ? { [Op.and]: conditions } : {};
+    const quizzes = await Quiz.findAll({
+      where,
+      include: QUIZ_INCLUDE,
+      order: [["createdAt", "DESC"]],
+    });
 
     return res.status(200).json({ quizzes });
   } catch (err) {
@@ -74,7 +117,7 @@ exports.getQuizById = async (req, res) => {
   }
 
   try {
-    const quiz = await Quiz.findById(req.params.id).populate("author", AUTHOR_SELECT);
+    const quiz = await Quiz.findByPk(req.params.id, { include: QUIZ_INCLUDE });
     if (!quiz) {
       return res.status(404).json({ message: "Quiz not found." });
     }
@@ -95,19 +138,29 @@ exports.submitQuiz = async (req, res) => {
   }
 
   try {
-    const quiz = await Quiz.findById(req.params.id);
+    const quiz = await Quiz.findByPk(req.params.id, {
+      include: [
+        {
+          model: QuizQuestion,
+          as: "questions",
+          separate: true,
+          order: [["orderIndex", "ASC"]],
+        },
+      ],
+    });
     if (!quiz) {
       return res.status(404).json({ message: "Quiz not found." });
     }
 
+    const questions = quiz.questions || [];
     const { answers } = req.body;
     let correctCount = 0;
-    const review = quiz.questions.map((q, index) => {
+    const review = questions.map((q, index) => {
       const selectedIndex = answers[index] ?? -1;
       const isCorrect = selectedIndex === q.correctIndex;
       if (isCorrect) correctCount += 1;
       return {
-        questionId: q._id,
+        questionId: q.id,
         selectedIndex,
         correctIndex: q.correctIndex,
         isCorrect,
@@ -115,21 +168,20 @@ exports.submitQuiz = async (req, res) => {
       };
     });
 
-    const totalQuestions = quiz.questions.length;
-    const percentage = Math.round((correctCount / totalQuestions) * 100);
-    const xpEarned = Math.max(10, Math.round((correctCount / totalQuestions) * quiz.xpReward));
+    const totalQuestions = questions.length;
+    const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+    const xpEarned =
+      totalQuestions > 0
+        ? Math.max(10, Math.round((correctCount / totalQuestions) * quiz.xpReward))
+        : 10;
 
-    quiz.playsCount += 1;
-    await quiz.save();
+    await Quiz.increment("playsCount", { by: 1, where: { id: quiz.id } });
 
     let updatedUser = null;
     if (req.user) {
-      const updateOps = { $inc: { xp: xpEarned } };
-      if (percentage === 100) {
-        updateOps.$addToSet = { badges: "Quiz Ace 100%" };
-      }
-      updatedUser = await User.findByIdAndUpdate(req.user._id, updateOps, {
-        returnDocument: "after",
+      updatedUser = await awardUserProgress(User, req.user.id, {
+        xpDelta: xpEarned,
+        addBadge: percentage === 100 ? "Quiz Ace 100%" : null,
       });
     }
 
@@ -157,21 +209,44 @@ exports.updateQuiz = async (req, res) => {
   }
 
   try {
-    const quiz = await Quiz.findById(req.params.id);
+    const quiz = await Quiz.findByPk(req.params.id);
     if (!quiz) {
       return res.status(404).json({ message: "Quiz not found." });
     }
 
     const isMod = req.user.role === "admin" || req.user.role === "superadmin";
-    if (quiz.author.toString() !== req.user._id.toString() && !isMod) {
+    if (String(quiz.authorId) !== String(req.user.id) && !isMod) {
       return res.status(403).json({ message: "Only the quiz author can update this quiz." });
     }
 
-    quiz.set(req.body);
-    await quiz.save();
-    await quiz.populate("author", AUTHOR_SELECT);
+    await sequelize.transaction(async (transaction) => {
+      const allowedFields = ["title", "description", "subject", "difficulty", "xpReward"];
+      for (const field of allowedFields) {
+        if (req.body[field] !== undefined) {
+          quiz[field] =
+            typeof req.body[field] === "string" ? req.body[field].trim() : req.body[field];
+        }
+      }
+      await quiz.save({ transaction });
 
-    return res.status(200).json({ quiz });
+      if (Array.isArray(req.body.questions)) {
+        await QuizQuestion.destroy({ where: { quizId: quiz.id }, transaction });
+        await QuizQuestion.bulkCreate(
+          req.body.questions.map((q, index) => ({
+            quizId: quiz.id,
+            orderIndex: index,
+            prompt: q.prompt.trim(),
+            options: q.options.map((opt) => opt.trim()),
+            correctIndex: q.correctIndex,
+            explanation: q.explanation ? q.explanation.trim() : "",
+          })),
+          { transaction }
+        );
+      }
+    });
+
+    const populated = await Quiz.findByPk(quiz.id, { include: QUIZ_INCLUDE });
+    return res.status(200).json({ quiz: populated });
   } catch (err) {
     return sendSafeError(res, err);
   }
@@ -184,17 +259,17 @@ exports.deleteQuiz = async (req, res) => {
   }
 
   try {
-    const quiz = await Quiz.findById(req.params.id);
+    const quiz = await Quiz.findByPk(req.params.id);
     if (!quiz) {
       return res.status(404).json({ message: "Quiz not found." });
     }
 
     const isMod = req.user.role === "admin" || req.user.role === "superadmin";
-    if (quiz.author.toString() !== req.user._id.toString() && !isMod) {
+    if (String(quiz.authorId) !== String(req.user.id) && !isMod) {
       return res.status(403).json({ message: "Only the quiz author can delete this quiz." });
     }
 
-    await Quiz.deleteOne({ _id: quiz._id });
+    await quiz.destroy();
     return res.status(200).json({ message: "Quiz deleted successfully." });
   } catch (err) {
     return sendSafeError(res, err);
